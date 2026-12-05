@@ -36,7 +36,7 @@ if(url){
     "    if(!['group','supergroup'].includes(group.type)||group.username||group.active_usernames?.length)throw new Error('The report group must be private.');",
     "    await db.run('INSERT INTO report_inbox (id,chat_id,thread_id) VALUES (1,:chat,:thread) ON CONFLICT(id) DO UPDATE SET chat_id=excluded.chat_id,thread_id=excluded.thread_id',{':chat':id,':thread':Number(reportThread)||null});",
     "  }",
-    "  await api.setChatMenuButton({menu_button:{type:'web_app',text:'Открыть справочник',web_app:{url}}});",
+    "  await api.setChatMenuButton({menu_button:{type:'web_app',text:'Open',web_app:{url}}});",
     "  await api.setMyCommands({commands:[{command:'start',description:'Открыть справочник'},{command:'report',description:'Сообщить о баге или предложить улучшение'}]});",
     "  await api.setMyCommands({language_code:'en',commands:[{command:'start',description:'Open the guide'},{command:'report',description:'Report a bug or suggest an improvement'}]});",
     '  return {url};',

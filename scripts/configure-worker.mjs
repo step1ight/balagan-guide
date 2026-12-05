@@ -45,7 +45,7 @@ await telegram('setMyCommands',{commands:[
 await telegram('setMyCommands',{language_code:'en',commands:[
   {command:'start',description:'Open the guide'},{command:'report',description:'Report a bug or suggest an improvement'},
 ]});
-await telegram('setChatMenuButton',{menu_button:{type:'web_app',text:'Открыть справочник',web_app:{url:appUrl.href}}});
+await telegram('setChatMenuButton',{menu_button:{type:'web_app',text:'Open',web_app:{url:appUrl.href}}});
 await telegram('setWebhook',{url:webhook.href,secret_token:secret,allowed_updates:['message','callback_query']});
 const status=await telegram('getWebhookInfo');
 if(status.url!==webhook.href)throw new Error('Telegram returned a different webhook URL.');
