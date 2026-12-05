@@ -4397,7 +4397,7 @@ function setupFullscreen(){
   const framed=window.parent!==window;
   const nativeLaunch=launch.has('tgWebAppVersion')||launch.has('tgWebAppData');
   const nativePost=nativeLaunch&&(
-    typeof proxy?.postEvent==='function'?((event,data)=>proxy.postEvent(event,JSON.stringify(data))):
+    typeof proxy?.postEvent==='function'?((event,data)=>proxy.postEvent(event,JSON.stringify(data??{}))):
     framed?((eventType,eventData)=>window.parent.postMessage(JSON.stringify({eventType,eventData}),'*')):
     typeof window.external?.notify==='function'?((eventType,eventData)=>window.external.notify(JSON.stringify({eventType,eventData}))):null
   );
@@ -4420,6 +4420,7 @@ function setupFullscreen(){
     clearTimeout(pending);
     pending=undefined;
     nativeActive=active;
+    nativeUnavailable=false;
     notice.hidden=true;
     render();
   }
@@ -7133,7 +7134,7 @@ function setupFullscreen(){
   const framed=window.parent!==window;
   const nativeLaunch=launch.has('tgWebAppVersion')||launch.has('tgWebAppData');
   const nativePost=nativeLaunch&&(
-    typeof proxy?.postEvent==='function'?((event,data)=>proxy.postEvent(event,JSON.stringify(data))):
+    typeof proxy?.postEvent==='function'?((event,data)=>proxy.postEvent(event,JSON.stringify(data??{}))):
     framed?((eventType,eventData)=>window.parent.postMessage(JSON.stringify({eventType,eventData}),'*')):
     typeof window.external?.notify==='function'?((eventType,eventData)=>window.external.notify(JSON.stringify({eventType,eventData}))):null
   );
@@ -7156,6 +7157,7 @@ function setupFullscreen(){
     clearTimeout(pending);
     pending=undefined;
     nativeActive=active;
+    nativeUnavailable=false;
     notice.hidden=true;
     render();
   }
