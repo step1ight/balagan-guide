@@ -12,10 +12,12 @@ const choices={
 };
 
 const welcome=[
-  'Добро пожаловать в Балаган безумия! 🎪\nЗдесь собраны тиры и билды героев, рецепты реликвий, примочки и сувениры. Открой справочник, чтобы собрать героя и спланировать покупки перед забегом.',
-  'Welcome to the Midway of Madness! 🎪\nHero builds, relic recipes, augments and souvenirs. Open the guide to plan your next Dota 2 run.',
+  'Добро пожаловать в Балаган безумия! 🎪\nЗдесь собраны тиры и билды героев, рецепты реликвий, примочки и сувениры. Открой справочник, чтобы собрать героя и спланировать покупки перед забегом.\n\nСправочник бесплатный для всех. Поддержка проекта добровольная.',
+  'Welcome to the Midway of Madness! 🎪\nHero builds, relic recipes, augments and souvenirs. Open the guide to plan your next Dota 2 run.\n\nThe guide is free for everyone. Supporting the project is optional.',
 ];
 const reportButton=['Репорт','Report'];
+const supportButton=['Поддержать проект','Support the project'];
+const supportUrl='https://pay.cloudtips.ru/p/e3e7082a';
 const accountLanguage=user=>user?.language_code?.split('-')[0]==='en'?'en':'ru';
 const languageIndex=locale=>locale==='en'?1:0;
 const keyboard=inline_keyboard=>({inline_keyboard});
@@ -62,7 +64,7 @@ async function showWelcome(chatId,locale,{api,appUrl}){
   const [path,query='']=address.split('?',2);
   const params=query.split('&').filter(param=>param&&!param.startsWith('lang='));
   const url=path?path+'?'+[...params,'lang='+locale].join('&')+(fragment?'#'+fragment:''):null;
-  const rows=[reportRow(index)];
+  const rows=[reportRow(index),[{text:supportButton[index],url:supportUrl}]];
   if(url)rows.unshift([{text:['Открыть справочник','Open the guide'][index],web_app:{url}}]);
   const markup=keyboard(rows);
   const settings=[
