@@ -41,7 +41,7 @@ export class ReportChat extends DurableObject {
     return this.ctx.blockConcurrencyWhile(async ()=>{
       try{
         const services={
-          api:telegramApi(this.env.BOT_TOKEN),
+          api:telegramApi(this.env.BOT_TOKEN??this.env.token),
           botUsername:'BalaganGuideBot',
           appUrl:async()=>this.env.MINI_APP_URL,
           inbox:async()=>this.env.REPORT_CHAT_ID?{
