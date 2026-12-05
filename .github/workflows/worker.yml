@@ -1,0 +1,39 @@
+name: Deploy Telegram bot to Cloudflare
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: balagan-bot-deploy
+
+jobs:
+  deploy:
+    if: vars.STATS_HOST != 'telegram'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      REPORT_CHAT_ID: ${{ secrets.REPORT_CHAT_ID }}
+      REPORT_THREAD_ID: ${{ secrets.REPORT_THREAD_ID }}
+      MINI_APP_URL: ${{ vars.MINI_APP_URL }}
+      WEBHOOK_URL: ${{ vars.WEBHOOK_URL }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Deploy webhook
+        run: |
+          set -o pipefail
+          umask 077
+          worker_secrets="$(mktemp)"
+          trap 'rm -f -- "$worker_secrets"' EXIT
+          node scripts/configure-worker.mjs --worker-secrets > "$worker_secrets"
+          npx --yes wrangler@4.171.0 deploy --secrets-file "$worker_secrets"
+      - run: node scripts/configure-worker.mjs

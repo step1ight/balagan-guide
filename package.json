@@ -1,0 +1,14 @@
+{
+  "name": "midway-of-madness-mini-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "login": "tgcloud login",
+    "deploy": "node deploy.mjs",
+    "migrate": "tgcloud migrate",
+    "refresh-stats": "tgcloud run endpoints/getStats {summary:true}"
+  },
+  "devDependencies": {
+    "@tgcloud/cli": "0.2.0"
+  }
+}
