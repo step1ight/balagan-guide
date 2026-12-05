@@ -422,8 +422,10 @@ dialog::backdrop{background:#08070cc9;backdrop-filter:blur(5px)}
 .skill-modified .skill-card-caption{color:var(--green)}
 .build-info:hover,.build-info:focus-visible,.build-info[aria-expanded=true]{outline:2px solid var(--pale);outline-offset:3px}
 .build-affix-tooltip{position:fixed;inset:auto;margin:0;width:min(315px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain;padding:12px;border:1px solid #81617e;border-radius:8px;background:#231c2b;color:var(--text);box-shadow:0 8px 26px #0e0a13c7;font-size:13px;overflow-wrap:anywhere}
-.info-popover-tools{position:sticky;top:0;z-index:3;display:flex;justify-content:flex-end;margin:-12px -12px 4px;padding:4px 8px;background:#231c2b}
-.info-popover-tools .info-close{display:grid;place-items:center;min-width:36px;min-height:36px}
+.info-popover:popover-open{display:flex;flex-direction:column;overflow:hidden;padding:0}
+.info-popover-heading{flex:none;padding:10px 12px}
+.info-popover-heading .info-close{display:grid;place-items:center;flex:none;min-width:36px;min-height:36px;margin-inline-start:auto}
+.info-popover-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 12px 12px}
 .build-affix-tooltip-title{color:var(--pale);font-size:15px}
 .build-affix-tooltip[data-kind=affix]{width:min(660px,calc(100vw - 16px))}
 .build-affix-tooltip .affix-rarity-wrap{margin-top:8px;padding:0;border:1px solid var(--line);border-radius:5px}
@@ -1872,9 +1874,14 @@ function icon(name){return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="t
 function fillIcons(){
   document.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML=icon(el.dataset.icon)});
 }
-function infoPopoverMarkup(content){
-  return '<div class="info-popover-tools"><button class="close info-close" type="button" data-close-info title="Close description" aria-label="Close description">'+
-    icon('close')+'</button></div>'+content;
+function renderInfoPopover(popover,content){
+  popover.classList.add('info-popover');
+  popover.innerHTML='<div class="info-popover-body" tabindex="0">'+content+'</div>';
+  const heading=popover.firstElementChild.firstElementChild;
+  popover.prepend(heading);
+  heading.classList.add('info-popover-heading');
+  heading.insertAdjacentHTML('beforeend','<button class="close info-close" type="button" data-close-info title="Close description" aria-label="Close description">'+
+    icon('close')+'</button>');
 }
 function setupSiteMenu(){
   const menu=document.querySelector('#site-menu');
@@ -1995,10 +2002,13 @@ function openRelicPreview(button){
   relicPopover.dataset.kind=relicPreview;
   relicPopover.style.maxHeight='';
   relicPopover.setAttribute('aria-label',relicPreview==='heroes'?'Heroes with this relic':'Stats for '+relic.en);
-  relicPopover.innerHTML=relicPreview==='heroes'
-    ?'<strong>Heroes with this relic</strong>'+relicHeroList(relic)
-    :infoPopoverMarkup(itemTooltip(relic)+(relic.recipe.length?'<div class="relic-tooltip-recipe"><strong>Components</strong>'+recipeLines(relic)+'</div>':''));
-  relicPopover.scrollTop=0;
+  if(relicPreview==='heroes'){
+    relicPopover.classList.remove('info-popover');
+    relicPopover.innerHTML='<strong>Heroes with this relic</strong>'+relicHeroList(relic);
+    relicPopover.scrollTop=0;
+  }else{
+    renderInfoPopover(relicPopover,itemTooltip(relic)+(relic.recipe.length?'<div class="relic-tooltip-recipe"><strong>Components</strong>'+recipeLines(relic)+'</div>':''));
+  }
   button.setAttribute('aria-expanded','true');
   relicPopover.showPopover({source:button});
   positionRelicPreview();
@@ -2782,8 +2792,7 @@ function builderPage(id){
       }else{
         content=affixTooltip(button);
       }
-      tooltip.innerHTML=infoPopoverMarkup(content);
-      tooltip.scrollTop=0;
+      renderInfoPopover(tooltip,content);
       tooltip.dataset.kind=skillInfo?'skill':itemInfo?'item':'affix';
       activeAffixIcon?.setAttribute('aria-expanded','false');
       activeAffixIcon?.removeAttribute('aria-describedby');
@@ -4604,9 +4613,14 @@ function icon(name){return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="t
 function fillIcons(){
   document.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML=icon(el.dataset.icon)});
 }
-function infoPopoverMarkup(content){
-  return '<div class="info-popover-tools"><button class="close info-close" type="button" data-close-info title="Закрыть описание" aria-label="Закрыть описание">'+
-    icon('close')+'</button></div>'+content;
+function renderInfoPopover(popover,content){
+  popover.classList.add('info-popover');
+  popover.innerHTML='<div class="info-popover-body" tabindex="0">'+content+'</div>';
+  const heading=popover.firstElementChild.firstElementChild;
+  popover.prepend(heading);
+  heading.classList.add('info-popover-heading');
+  heading.insertAdjacentHTML('beforeend','<button class="close info-close" type="button" data-close-info title="Закрыть описание" aria-label="Закрыть описание">'+
+    icon('close')+'</button>');
 }
 function setupSiteMenu(){
   const menu=document.querySelector('#site-menu');
@@ -4727,10 +4741,13 @@ function openRelicPreview(button){
   relicPopover.dataset.kind=relicPreview;
   relicPopover.style.maxHeight='';
   relicPopover.setAttribute('aria-label',relicPreview==='heroes'?'Герои с реликвией':'Характеристики '+relic.en);
-  relicPopover.innerHTML=relicPreview==='heroes'
-    ?'<strong>Герои с реликвией</strong>'+relicHeroList(relic)
-    :infoPopoverMarkup(itemTooltip(relic)+(relic.recipe.length?'<div class="relic-tooltip-recipe"><strong>Компоненты</strong>'+recipeLines(relic)+'</div>':''));
-  relicPopover.scrollTop=0;
+  if(relicPreview==='heroes'){
+    relicPopover.classList.remove('info-popover');
+    relicPopover.innerHTML='<strong>Герои с реликвией</strong>'+relicHeroList(relic);
+    relicPopover.scrollTop=0;
+  }else{
+    renderInfoPopover(relicPopover,itemTooltip(relic)+(relic.recipe.length?'<div class="relic-tooltip-recipe"><strong>Компоненты</strong>'+recipeLines(relic)+'</div>':''));
+  }
   button.setAttribute('aria-expanded','true');
   relicPopover.showPopover({source:button});
   positionRelicPreview();
@@ -5514,8 +5531,7 @@ function builderPage(id){
       }else{
         content=affixTooltip(button);
       }
-      tooltip.innerHTML=infoPopoverMarkup(content);
-      tooltip.scrollTop=0;
+      renderInfoPopover(tooltip,content);
       tooltip.dataset.kind=skillInfo?'skill':itemInfo?'item':'affix';
       activeAffixIcon?.setAttribute('aria-expanded','false');
       activeAffixIcon?.removeAttribute('aria-describedby');
