@@ -28,7 +28,9 @@ export default {
 
     const update=await request.json();
     const chat=update.message?.chat??update.callback_query?.message?.chat;
-    if(chat?.type!=='private'||!Number.isSafeInteger(chat.id))return new Response(null,{status:204});
+    if(!Number.isSafeInteger(chat?.id))return new Response(null,{status:204});
+    if(chat.type!=='private'&&!(update.message?.reply_to_message&&chat.id===Number(env.REPORT_CHAT_ID)&&
+      ['group','supergroup'].includes(chat.type)))return new Response(null,{status:204});
     return env.REPORT_CHATS.getByName(String(chat.id)).fetch(new Request(request.url,{
       method:'POST',body:JSON.stringify(update),
     }));

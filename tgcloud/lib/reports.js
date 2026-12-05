@@ -18,6 +18,7 @@ const lang=user=>user?.language_code?.split('-')[0]==='en'?1:0;
 const keyboard=inline_keyboard=>({inline_keyboard});
 const reportRow=index=>[{text:reportButton[index],callback_data:'report'}];
 const preview={is_disabled:true};
+const reportTypes={bug:'🐞 Баг',idea:'💡 Предложение'};
 
 export async function onCallback(query,{api,inbox}){
   if(!query.data?.match(/^report(?::(?:bug|idea))?$/))return;
@@ -44,8 +45,65 @@ async function showCategories(api,chatId,index){
     reply_markup:keyboard(Object.entries(choices).map(([id,choice])=>[{text:choice.label[index],callback_data:'report:'+id}]))});
 }
 
-export async function onMessage(message,{api,inbox,claimDelivery,saveDelivery,releaseDelivery,botUsername,appUrl}){
-  if(message.chat?.type!=='private'||!message.from||message.from.is_bot)return;
+async function onInboxReply(message,{api,inbox,claimDelivery,saveDelivery,releaseDelivery,botUsername}){
+  const report=message.reply_to_message;
+  if(message.sender_chat||!report?.from?.is_bot||report.from.username?.toLowerCase()!==botUsername.toLowerCase())return;
+  const contents=report.text??report.caption??'';
+  const header=contents.split('\n',1)[0];
+  const match=/^(🐞 Баг|💡 Предложение) · .+ · ID ([1-9]\d*)(?: · #([1-9]\d*))?$/u.exec(header);
+  if(!match||(contents.match(/ · ID [1-9]\d*/gu)?.length!==1))return;
+  const chatId=Number(match[2]);
+  const originalId=Number(match[3]);
+  if(!Number.isSafeInteger(chatId))return;
+  const destination=await inbox();
+  if(message.chat.id!==destination?.chatId||
+     (destination.threadId&&message.message_thread_id!==destination.threadId))return;
+  const admins=await api.getChatAdministrators({chat_id:message.chat.id});
+  if(!admins.some(member=>member.status==='creator'&&member.user.id===message.from.id))return;
+
+  const key='inbox-reply:'+message.chat.id+':'+message.message_id;
+  if(!await claimDelivery(key))return;
+  const reply=Number.isSafeInteger(originalId)?{
+    reply_parameters:{message_id:originalId,allow_sending_without_reply:true},
+  }:{};
+  const title=match[1]===reportTypes.bug?'💬 Ответ на баг-репорт':'💬 Ответ на предложение';
+  const prefix=title+'\n\n';
+  try{
+    if(message.text&&prefix.length+message.text.length<=4096){
+      await api.sendMessage({chat_id:chatId,text:prefix+message.text,
+        entities:message.entities?.map(entity=>({...entity,offset:entity.offset+prefix.length})),
+        link_preview_options:message.link_preview_options??preview,...reply});
+    }else{
+      const hasCaption=message.photo||message.document||message.video||message.animation||message.audio||message.voice;
+      const caption=message.caption??'';
+      await api.copyMessage({chat_id:chatId,from_chat_id:message.chat.id,message_id:message.message_id,...reply,
+        ...(hasCaption&&prefix.length+caption.length<=1024?{
+          caption:caption?prefix+caption:title,
+          caption_entities:message.caption_entities?.map(entity=>({...entity,offset:entity.offset+prefix.length})),
+        }:{})});
+    }
+  }catch(error){
+    await releaseDelivery(key);
+    throw error;
+  }
+  await saveDelivery(key);
+}
+
+export async function onMessage(message,services){
+  if(!message.from||message.from.is_bot)return;
+  if(['group','supergroup'].includes(message.chat?.type)){
+    try{
+      await onInboxReply(message,services);
+    }catch(error){
+      if(message.chat.id!==(await services.inbox())?.chatId)throw error;
+      await services.api.sendMessage({chat_id:message.chat.id,text:'Не удалось доставить ответ автору репорта.',
+        ...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{}),
+        reply_parameters:{message_id:message.message_id,allow_sending_without_reply:true}});
+    }
+    return;
+  }
+  if(message.chat?.type!=='private')return;
+  const {api,inbox,claimDelivery,saveDelivery,releaseDelivery,botUsername,appUrl}=services;
   const index=lang(message.from);
   const chatId=message.chat.id;
   const command=/^\/(start|report)(?:@(\w+))?(?:\s|$)/i.exec(message.text??'');
@@ -86,8 +144,8 @@ export async function onMessage(message,{api,inbox,claimDelivery,saveDelivery,re
     await api.sendMessage({chat_id:chatId,text:['Ответь на исходное сообщение текстом или приложи скриншот.','Reply to the original message with text or a screenshot.'][index]});
     return;
   }
-  const author=message.from.username?'@'+message.from.username:message.from.first_name;
-  const header=(category==='bug'?'🐞 Баг':'💡 Предложение')+' · '+author+' · ID '+message.from.id;
+  const author=(message.from.username?'@'+message.from.username:message.from.first_name).replace(/\s+/gu,' ').trim();
+  const header=reportTypes[category]+' · '+author+' · ID '+message.from.id+' · #'+message.message_id;
   const report=header+(text?'\n\n'+text:'');
   const target={chat_id:destination.chatId,...(destination.threadId?{message_thread_id:destination.threadId}:{})};
   if(report.length>((photo||document)?1024:4096)){
