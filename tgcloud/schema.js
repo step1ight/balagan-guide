@@ -19,6 +19,12 @@ export const reportDeliveries=table('report_deliveries',{
   expiresAt:integer('expires_at').notNull(),
 });
 
+export const reportLimits=table('report_limits',{
+  chatId:integer('chat_id').primaryKey(),
+  blocked:integer('blocked').notNull().default(0),
+  nextAt:integer('next_at').notNull().default(0),
+});
+
 export const botLanguages=table('bot_languages',{
   chatId:integer('chat_id').primaryKey(),
   language:text('language').notNull(),

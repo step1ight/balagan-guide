@@ -15,6 +15,23 @@ export const reportServices={
     await db.run('INSERT INTO bot_languages (chat_id,language) VALUES (:chat,:language) ON CONFLICT(chat_id) DO UPDATE SET language=excluded.language',
       {':chat':chatId,':language':language});
   },
+  async getReportRestrictions(chatId){
+    const row=await db.get('SELECT blocked,next_at FROM report_limits WHERE chat_id=:chat',{':chat':chatId});
+    return {blocked:row?.blocked===1,nextAt:row?.next_at??0};
+  },
+  async setReportBan(chatId,blocked){
+    await db.run('INSERT INTO report_limits (chat_id,blocked) VALUES (:chat,:blocked) ON CONFLICT(chat_id) DO UPDATE SET blocked=excluded.blocked',
+      {':chat':chatId,':blocked':Number(blocked)});
+  },
+  async claimReportSlot(chatId,now,nextAt){
+    const result=await db.run(`INSERT INTO report_limits (chat_id,next_at) VALUES (:chat,:next)
+      ON CONFLICT(chat_id) DO UPDATE SET next_at=excluded.next_at WHERE blocked=0 AND next_at<=:now`,
+      {':chat':chatId,':now':now,':next':nextAt});
+    return Boolean(result.rowsAffected);
+  },
+  async releaseReportSlot(chatId,nextAt){
+    await db.run('UPDATE report_limits SET next_at=0 WHERE chat_id=:chat AND next_at=:next',{':chat':chatId,':next':nextAt});
+  },
   async inbox(){
     const row=await db.get('SELECT chat_id,thread_id FROM report_inbox WHERE id=1');
     return row?{chatId:row.chat_id,threadId:row.thread_id}:null;

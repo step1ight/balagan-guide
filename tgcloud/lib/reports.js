@@ -24,11 +24,22 @@ const keyboard=inline_keyboard=>({inline_keyboard});
 const reportRow=index=>[{text:reportButton[index],callback_data:'report'}];
 const preview={is_disabled:true};
 const reportTypes={bug:'🐞 Баг',idea:'💡 Предложение'};
+const reportInterval=10*60_000;
+
+async function reportNotice(services,chatId,index){
+  const {blocked,nextAt}=await services.getReportRestrictions(chatId);
+  if(blocked)return ['Отправка репортов для твоего аккаунта заблокирована.','Reporting is blocked for your account.'][index];
+  const minutes=Math.ceil((nextAt-Date.now())/60_000);
+  if(minutes>0)return [
+    `Можно отправить один репорт каждые 10 минут. До следующего репорта ещё ${minutes} мин.`,
+    `You can send one report every 10 minutes. Try again in ${minutes} min.`,
+  ][index];
+}
 
 export async function onCallback(query,services){
   const {api,inbox,getLanguage,setLanguage}=services;
   const language=/^language:(ru|en)$/.exec(query.data??'')?.[1];
-  if(!language&&!query.data?.match(/^report(?::(?:bug|idea))?$/))return;
+  if(!language&&!query.data?.match(/^report(?::(?:bug|idea|back))?$/))return;
   const chat=query.message?.chat;
   if(chat?.type!=='private'||chat.id!==query.from.id){
     await api.answerCallbackQuery({callback_query_id:query.id});
@@ -39,14 +50,17 @@ export async function onCallback(query,services){
     await api.answerCallbackQuery({callback_query_id:query.id});
     return showWelcome(chat.id,language,services);
   }
-  const index=languageIndex(await getLanguage(chat.id)??accountLanguage(query.from));
-  if(!await inbox()){
-    await api.answerCallbackQuery({callback_query_id:query.id,show_alert:true,
-      text:['Приём репортов ещё не подключён.','The report inbox is not connected yet.'][index]});
-    return;
-  }
-  await api.answerCallbackQuery({callback_query_id:query.id});
+  const locale=await getLanguage(chat.id)??accountLanguage(query.from);
+  const index=languageIndex(locale);
   const category=query.data.split(':')[1];
+  if(category==='back'){
+    await api.answerCallbackQuery({callback_query_id:query.id});
+    return showWelcome(chat.id,locale,services,query.message.message_id);
+  }
+  const notice=await inbox()?await reportNotice(services,chat.id,index):
+    ['Приём репортов ещё не подключён.','The report inbox is not connected yet.'][index];
+  if(notice)return api.answerCallbackQuery({callback_query_id:query.id,show_alert:true,text:notice});
+  await api.answerCallbackQuery({callback_query_id:query.id});
   if(!category)return showCategories(api,chat.id,index);
   await api.sendMessage({chat_id:chat.id,text:choices[category].prompt[index],
     reply_markup:{force_reply:true,input_field_placeholder:['Напиши сообщение','Write a reply'][index]}});
@@ -57,7 +71,7 @@ function showLanguages(api,chatId){
     reply_markup:keyboard([[{text:'RU',callback_data:'language:ru'},{text:'EN',callback_data:'language:en'}]])});
 }
 
-async function showWelcome(chatId,locale,{api,appUrl}){
+async function showWelcome(chatId,locale,{api,appUrl},messageId){
   const index=languageIndex(locale);
   const currentUrl=await appUrl();
   const [address,fragment]=(currentUrl??'').split('#',2);
@@ -67,6 +81,7 @@ async function showWelcome(chatId,locale,{api,appUrl}){
   const rows=[reportRow(index),[{text:supportButton[index],url:supportUrl}]];
   if(url)rows.unshift([{text:['Открыть справочник','Open the guide'][index],web_app:{url}}]);
   const markup=keyboard(rows);
+  if(messageId)return api.editMessageText({chat_id:chatId,message_id:messageId,text:welcome[index],reply_markup:markup});
   const settings=[
     api.setMyCommands({scope:{type:'chat',chat_id:chatId},commands:botCommands(locale)}),
   ];
@@ -88,25 +103,38 @@ async function showWelcome(chatId,locale,{api,appUrl}){
 }
 
 async function showCategories(api,chatId,index){
+  const rows=Object.entries(choices).map(([id,choice])=>[{text:choice.label[index],callback_data:'report:'+id}]);
+  rows.push([{text:['← Назад','← Back'][index],callback_data:'report:back'}]);
   await api.sendMessage({chat_id:chatId,text:['Выбери тип репорта','Choose a report type'][index],
-    reply_markup:keyboard(Object.entries(choices).map(([id,choice])=>[{text:choice.label[index],callback_data:'report:'+id}]))});
+    reply_markup:keyboard(rows)});
 }
 
-async function onInboxReply(message,{api,inbox,claimDelivery,saveDelivery,releaseDelivery,botUsername}){
+async function onInboxReply(message,{api,inbox,claimDelivery,saveDelivery,releaseDelivery,botUsername,setReportBan}){
   const report=message.reply_to_message;
   if(message.sender_chat||!report?.from?.is_bot||report.from.username?.toLowerCase()!==botUsername.toLowerCase())return;
   const contents=report.text??report.caption??'';
   const header=contents.split('\n',1)[0];
   const match=/^(🐞 Баг|💡 Предложение) · .+ · ID ([1-9]\d*)(?: · #([1-9]\d*))?$/u.exec(header);
-  if(!match||(contents.match(/ · ID [1-9]\d*/gu)?.length!==1))return;
+  if(!match||(!match[3]&&contents.match(/ · ID [1-9]\d*/gu)?.length!==1))return;
   const chatId=Number(match[2]);
   const originalId=Number(match[3]);
   if(!Number.isSafeInteger(chatId))return;
+  const moderation=/^\/(reportban|reportunban)(?:@(\w+))?(?:\s|$)/i.exec(message.text??'');
+  if(moderation?.[2]&&moderation[2].toLowerCase()!==botUsername.toLowerCase())return;
   const destination=await inbox();
   if(message.chat.id!==destination?.chatId||
      (destination.threadId&&message.message_thread_id!==destination.threadId))return;
   const admins=await api.getChatAdministrators({chat_id:message.chat.id});
   if(!admins.some(member=>member.status==='creator'&&member.user.id===message.from.id))return;
+
+  if(moderation){
+    const blocked=moderation[1].toLowerCase()==='reportban';
+    await setReportBan(chatId,blocked);
+    return api.sendMessage({chat_id:message.chat.id,
+      text:blocked?`Репорты от пользователя ${chatId} заблокированы.`:`Репорты от пользователя ${chatId} снова разрешены.`,
+      reply_parameters:{message_id:message.message_id,allow_sending_without_reply:true},
+      ...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{})});
+  }
 
   const key='inbox-reply:'+message.chat.id+':'+message.message_id;
   if(!await claimDelivery(key))return;
@@ -143,14 +171,14 @@ export async function onMessage(message,services){
       await onInboxReply(message,services);
     }catch(error){
       if(message.chat.id!==(await services.inbox())?.chatId)throw error;
-      await services.api.sendMessage({chat_id:message.chat.id,text:'Не удалось доставить ответ автору репорта.',
+      await services.api.sendMessage({chat_id:message.chat.id,text:'Не удалось обработать сообщение в чате репортов.',
         ...(message.message_thread_id?{message_thread_id:message.message_thread_id}:{}),
         reply_parameters:{message_id:message.message_id,allow_sending_without_reply:true}});
     }
     return;
   }
   if(message.chat?.type!=='private')return;
-  const {api,inbox,claimDelivery,saveDelivery,releaseDelivery,botUsername,getLanguage}=services;
+  const {api,inbox,claimDelivery,saveDelivery,releaseDelivery,botUsername,getLanguage,claimReportSlot,releaseReportSlot}=services;
   const chatId=message.chat.id;
   const command=/^\/(start|report|language)(?:@(\w+))?(?:\s|$)/i.exec(message.text??'');
   if(command&&(!command[2]||command[2].toLowerCase()===botUsername.toLowerCase())){
@@ -159,8 +187,10 @@ export async function onMessage(message,services){
     const locale=await getLanguage(chatId);
     if(action==='report'){
       const index=languageIndex(locale??accountLanguage(message.from));
-      if(await inbox())await showCategories(api,chatId,index);
-      else await api.sendMessage({chat_id:chatId,text:['Приём репортов ещё не подключён.','The report inbox is not connected yet.'][index]});
+      const notice=await inbox()?await reportNotice(services,chatId,index):
+        ['Приём репортов ещё не подключён.','The report inbox is not connected yet.'][index];
+      if(notice)await api.sendMessage({chat_id:chatId,text:notice});
+      else await showCategories(api,chatId,index);
       return;
     }
     return locale?showWelcome(chatId,locale,services):showLanguages(api,chatId);
@@ -197,11 +227,22 @@ export async function onMessage(message,services){
       reply_markup:keyboard([reportRow(index)])});
     return;
   }
+  const now=Date.now();
+  const nextAt=now+reportInterval;
+  let reserved;
   try{
+    reserved=await claimReportSlot(chatId,now,nextAt);
+    if(!reserved){
+      await releaseDelivery(key);
+      const notice=await reportNotice(services,chatId,index)??
+        ['Попробуй отправить репорт ещё раз.','Please try sending your report again.'][index];
+      return api.sendMessage({chat_id:chatId,text:notice});
+    }
     if(photo)await api.sendPhoto({...target,photo,caption:report});
     else if(document)await api.sendDocument({...target,document,caption:report});
     else await api.sendMessage({...target,text:report,link_preview_options:preview});
   }catch(error){
+    if(reserved)await releaseReportSlot(chatId,nextAt);
     await releaseDelivery(key);
     await api.sendMessage({chat_id:chatId,text:['Не удалось доставить репорт. Ответь на исходное сообщение чуть позже.','Could not deliver the report. Reply to the original message again in a moment.'][index]});
     return;

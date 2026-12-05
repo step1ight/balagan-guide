@@ -38,6 +38,16 @@ export default {
 };
 
 export class ReportChat extends DurableObject {
+  async #reportRestrictions(){
+    const values=await this.ctx.storage.get(['report:blocked','report:next-at']);
+    return {blocked:values.get('report:blocked')===true,nextAt:values.get('report:next-at')??0};
+  }
+
+  async setReportBan(blocked){
+    if(blocked)await this.ctx.storage.put('report:blocked',true);
+    else await this.ctx.storage.delete('report:blocked');
+  }
+
   async fetch(request){
     const update=await request.json();
     return this.ctx.blockConcurrencyWhile(async ()=>{
@@ -48,6 +58,15 @@ export class ReportChat extends DurableObject {
           appUrl:async()=>this.env.MINI_APP_URL,
           getLanguage:()=>this.ctx.storage.get('language'),
           setLanguage:(_chatId,language)=>this.ctx.storage.put('language',language),
+          getReportRestrictions:()=>this.#reportRestrictions(),
+          setReportBan:(chatId,blocked)=>this.env.REPORT_CHATS.getByName(String(chatId)).setReportBan(blocked),
+          claimReportSlot:async(_chatId,now,nextAt)=>{
+            const restrictions=await this.#reportRestrictions();
+            if(restrictions.blocked||restrictions.nextAt>now)return false;
+            await this.ctx.storage.put('report:next-at',nextAt);
+            return true;
+          },
+          releaseReportSlot:()=>this.ctx.storage.delete('report:next-at'),
           inbox:async()=>this.env.REPORT_CHAT_ID?{
             chatId:Number(this.env.REPORT_CHAT_ID),threadId:Number(this.env.REPORT_THREAD_ID)||null,
           }:null,
