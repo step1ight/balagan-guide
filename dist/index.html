@@ -4394,16 +4394,20 @@ function setupFullscreen(){
   const root=document.documentElement;
   const launch=telegramLaunch;
   const proxy=window.TelegramWebviewProxy;
+  const hasNativeProxy=typeof proxy?.postEvent==='function';
   const framed=window.parent!==window;
-  const nativeLaunch=launch.has('tgWebAppVersion')||launch.has('tgWebAppData');
+  const nativeStateKey='midway-of-madness:telegram-fullscreen';
+  let saved=null;
+  try{saved=sessionStorage.getItem(nativeStateKey)}catch{}
+  const nativeLaunch=hasNativeProxy||launch.has('tgWebAppVersion')||launch.has('tgWebAppData')||(framed&&saved!==null);
   const nativePost=nativeLaunch&&(
-    typeof proxy?.postEvent==='function'?((event,data)=>proxy.postEvent(event,JSON.stringify(data??{}))):
+    hasNativeProxy?((event,data)=>proxy.postEvent(event,JSON.stringify(data??{}))):
     framed?((eventType,eventData)=>window.parent.postMessage(JSON.stringify({eventType,eventData}),'*')):
     typeof window.external?.notify==='function'?((eventType,eventData)=>window.external.notify(JSON.stringify({eventType,eventData}))):null
   );
   const browserAvailable=()=>document.fullscreenEnabled&&typeof root.requestFullscreen==='function';
   let sdk=null;
-  let nativeActive=launch.get('tgWebAppFullscreen')==='1';
+  let nativeActive=nativeLaunch&&saved!==null?saved==='1':launch.get('tgWebAppFullscreen')==='1';
   let nativeUnavailable=false;
   let pending;
 
@@ -4421,6 +4425,7 @@ function setupFullscreen(){
     pending=undefined;
     nativeActive=active;
     nativeUnavailable=false;
+    try{sessionStorage.setItem(nativeStateKey,active?'1':'0')}catch{}
     notice.hidden=true;
     render();
   }
@@ -4443,7 +4448,7 @@ function setupFullscreen(){
     if(app?.initData&&typeof app.requestFullscreen==='function'&&
        typeof app.exitFullscreen==='function'&&app.isVersionAtLeast?.('8.0')!==false){
       sdk=app;
-      if(typeof app.isFullscreen==='boolean')nativeActive=app.isFullscreen;
+      if(app.isFullscreen===true)nativeActive=true;
       app.onEvent?.('fullscreenChanged',()=>complete(app.isFullscreen));
       app.onEvent?.('fullscreenFailed',event=>nativeFailure(event?.error));
     }
@@ -7131,16 +7136,20 @@ function setupFullscreen(){
   const root=document.documentElement;
   const launch=telegramLaunch;
   const proxy=window.TelegramWebviewProxy;
+  const hasNativeProxy=typeof proxy?.postEvent==='function';
   const framed=window.parent!==window;
-  const nativeLaunch=launch.has('tgWebAppVersion')||launch.has('tgWebAppData');
+  const nativeStateKey='midway-of-madness:telegram-fullscreen';
+  let saved=null;
+  try{saved=sessionStorage.getItem(nativeStateKey)}catch{}
+  const nativeLaunch=hasNativeProxy||launch.has('tgWebAppVersion')||launch.has('tgWebAppData')||(framed&&saved!==null);
   const nativePost=nativeLaunch&&(
-    typeof proxy?.postEvent==='function'?((event,data)=>proxy.postEvent(event,JSON.stringify(data??{}))):
+    hasNativeProxy?((event,data)=>proxy.postEvent(event,JSON.stringify(data??{}))):
     framed?((eventType,eventData)=>window.parent.postMessage(JSON.stringify({eventType,eventData}),'*')):
     typeof window.external?.notify==='function'?((eventType,eventData)=>window.external.notify(JSON.stringify({eventType,eventData}))):null
   );
   const browserAvailable=()=>document.fullscreenEnabled&&typeof root.requestFullscreen==='function';
   let sdk=null;
-  let nativeActive=launch.get('tgWebAppFullscreen')==='1';
+  let nativeActive=nativeLaunch&&saved!==null?saved==='1':launch.get('tgWebAppFullscreen')==='1';
   let nativeUnavailable=false;
   let pending;
 
@@ -7158,6 +7167,7 @@ function setupFullscreen(){
     pending=undefined;
     nativeActive=active;
     nativeUnavailable=false;
+    try{sessionStorage.setItem(nativeStateKey,active?'1':'0')}catch{}
     notice.hidden=true;
     render();
   }
@@ -7180,7 +7190,7 @@ function setupFullscreen(){
     if(app?.initData&&typeof app.requestFullscreen==='function'&&
        typeof app.exitFullscreen==='function'&&app.isVersionAtLeast?.('8.0')!==false){
       sdk=app;
-      if(typeof app.isFullscreen==='boolean')nativeActive=app.isFullscreen;
+      if(app.isFullscreen===true)nativeActive=true;
       app.onEvent?.('fullscreenChanged',()=>complete(app.isFullscreen));
       app.onEvent?.('fullscreenFailed',event=>nativeFailure(event?.error));
     }
