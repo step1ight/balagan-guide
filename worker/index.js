@@ -46,6 +46,8 @@ export class ReportChat extends DurableObject {
           api:telegramApi(this.env.BOT_TOKEN??this.env.token),
           botUsername:'BalaganGuideBot',
           appUrl:async()=>this.env.MINI_APP_URL,
+          getLanguage:()=>this.ctx.storage.get('language'),
+          setLanguage:(_chatId,language)=>this.ctx.storage.put('language',language),
           inbox:async()=>this.env.REPORT_CHAT_ID?{
             chatId:Number(this.env.REPORT_CHAT_ID),threadId:Number(this.env.REPORT_THREAD_ID)||null,
           }:null,
@@ -75,7 +77,9 @@ export class ReportChat extends DurableObject {
 
   async alarm(){
     const cutoff=Date.now()-2*86_400_000;
-    const entries=await this.ctx.storage.list();
+    const prefixes=['sent:','update:'];
+    const recentEntries=await Promise.all(prefixes.map(prefix=>this.ctx.storage.list({prefix})));
+    const entries=new Map(recentEntries.flatMap(group=>[...group]));
     const expired=[...entries].filter(([,time])=>time<=cutoff).map(([key])=>key);
     for(let start=0;start<expired.length;start+=100)await this.ctx.storage.delete(expired.slice(start,start+100));
     if(expired.length<entries.size)await this.ctx.storage.setAlarm(Date.now()+86_400_000);

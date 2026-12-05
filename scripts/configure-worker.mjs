@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { botCommands } from '../tgcloud/lib/commands.js';
 
 const {BOT_TOKEN,MINI_APP_URL,WEBHOOK_URL,REPORT_CHAT_ID,REPORT_THREAD_ID}=process.env;
 if(!BOT_TOKEN||!MINI_APP_URL||!WEBHOOK_URL||!/^-(?:100)?\d+$/.test(REPORT_CHAT_ID??'')){
@@ -39,12 +40,8 @@ if(!['group','supergroup'].includes(group.type)||group.username||group.active_us
 }
 const membership=await telegram('getChatMember',{chat_id:group.id,user_id:me.id});
 if(!['member','administrator','creator'].includes(membership.status))throw new Error('Add the bot to the report group.');
-await telegram('setMyCommands',{commands:[
-  {command:'start',description:'Открыть справочник'},{command:'report',description:'Сообщить о баге или предложить улучшение'},
-]});
-await telegram('setMyCommands',{language_code:'en',commands:[
-  {command:'start',description:'Open the guide'},{command:'report',description:'Report a bug or suggest an improvement'},
-]});
+await telegram('setMyCommands',{commands:botCommands('ru')});
+await telegram('setMyCommands',{language_code:'en',commands:botCommands('en')});
 await telegram('setChatMenuButton',{menu_button:{type:'web_app',text:'Open',web_app:{url:appUrl.href}}});
 await telegram('setWebhook',{url:webhook.href,secret_token:secret,allowed_updates:['message','callback_query']});
 const status=await telegram('getWebhookInfo');

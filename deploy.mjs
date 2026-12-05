@@ -2,6 +2,7 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {readFileSync,unlinkSync,writeFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {botCommands} from './tgcloud/lib/commands.js';
 
 const root=dirname(fileURLToPath(import.meta.url));
 const cliRoot=join(root,'node_modules','@tgcloud','cli');
@@ -37,8 +38,8 @@ if(url){
     "    await db.run('INSERT INTO report_inbox (id,chat_id,thread_id) VALUES (1,:chat,:thread) ON CONFLICT(id) DO UPDATE SET chat_id=excluded.chat_id,thread_id=excluded.thread_id',{':chat':id,':thread':Number(reportThread)||null});",
     "  }",
     "  await api.setChatMenuButton({menu_button:{type:'web_app',text:'Open',web_app:{url}}});",
-    "  await api.setMyCommands({commands:[{command:'start',description:'Открыть справочник'},{command:'report',description:'Сообщить о баге или предложить улучшение'}]});",
-    "  await api.setMyCommands({language_code:'en',commands:[{command:'start',description:'Open the guide'},{command:'report',description:'Report a bug or suggest an improvement'}]});",
+    '  await api.setMyCommands({commands:'+JSON.stringify(botCommands('ru'))+'});',
+    "  await api.setMyCommands({language_code:'en',commands:"+JSON.stringify(botCommands('en'))+'});',
     '  return {url};',
     '}',
   ].join('\n');

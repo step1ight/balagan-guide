@@ -7,6 +7,14 @@ export const reportServices={
     const menu=await api.getChatMenuButton({});
     return menu?.type==='web_app'?menu.web_app.url:null;
   },
+  async getLanguage(chatId){
+    const row=await db.get('SELECT language FROM bot_languages WHERE chat_id=:chat',{':chat':chatId});
+    return row?.language;
+  },
+  async setLanguage(chatId,language){
+    await db.run('INSERT INTO bot_languages (chat_id,language) VALUES (:chat,:language) ON CONFLICT(chat_id) DO UPDATE SET language=excluded.language',
+      {':chat':chatId,':language':language});
+  },
   async inbox(){
     const row=await db.get('SELECT chat_id,thread_id FROM report_inbox WHERE id=1');
     return row?{chatId:row.chat_id,threadId:row.thread_id}:null;

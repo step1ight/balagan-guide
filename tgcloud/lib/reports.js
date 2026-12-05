@@ -1,3 +1,5 @@
+import { botCommands } from './commands.js';
+
 const choices={
   bug:{label:['Сообщить о баге','Report a bug'],prompt:[
     '🐞 Сообщение о баге\n\nОтветь на это сообщение. Напиши, что сломалось, где это произошло и как повторить. Можно приложить скриншот с подписью.',
@@ -14,20 +16,28 @@ const welcome=[
   'Welcome to the Midway of Madness! 🎪\nHero builds, relic recipes, augments and souvenirs. Open the guide to plan your next Dota 2 run.',
 ];
 const reportButton=['Репорт','Report'];
-const lang=user=>user?.language_code?.split('-')[0]==='en'?1:0;
+const accountLanguage=user=>user?.language_code?.split('-')[0]==='en'?'en':'ru';
+const languageIndex=locale=>locale==='en'?1:0;
 const keyboard=inline_keyboard=>({inline_keyboard});
 const reportRow=index=>[{text:reportButton[index],callback_data:'report'}];
 const preview={is_disabled:true};
 const reportTypes={bug:'🐞 Баг',idea:'💡 Предложение'};
 
-export async function onCallback(query,{api,inbox}){
-  if(!query.data?.match(/^report(?::(?:bug|idea))?$/))return;
-  const index=lang(query.from);
+export async function onCallback(query,services){
+  const {api,inbox,getLanguage,setLanguage}=services;
+  const language=/^language:(ru|en)$/.exec(query.data??'')?.[1];
+  if(!language&&!query.data?.match(/^report(?::(?:bug|idea))?$/))return;
   const chat=query.message?.chat;
   if(chat?.type!=='private'||chat.id!==query.from.id){
     await api.answerCallbackQuery({callback_query_id:query.id});
     return;
   }
+  if(language){
+    await setLanguage(chat.id,language);
+    await api.answerCallbackQuery({callback_query_id:query.id});
+    return showWelcome(chat.id,language,services);
+  }
+  const index=languageIndex(await getLanguage(chat.id)??accountLanguage(query.from));
   if(!await inbox()){
     await api.answerCallbackQuery({callback_query_id:query.id,show_alert:true,
       text:['Приём репортов ещё не подключён.','The report inbox is not connected yet.'][index]});
@@ -38,6 +48,41 @@ export async function onCallback(query,{api,inbox}){
   if(!category)return showCategories(api,chat.id,index);
   await api.sendMessage({chat_id:chat.id,text:choices[category].prompt[index],
     reply_markup:{force_reply:true,input_field_placeholder:['Напиши сообщение','Write a reply'][index]}});
+}
+
+function showLanguages(api,chatId){
+  return api.sendMessage({chat_id:chatId,text:'Выбери язык / Choose your language',
+    reply_markup:keyboard([[{text:'RU',callback_data:'language:ru'},{text:'EN',callback_data:'language:en'}]])});
+}
+
+async function showWelcome(chatId,locale,{api,appUrl}){
+  const index=languageIndex(locale);
+  const currentUrl=await appUrl();
+  const [address,fragment]=(currentUrl??'').split('#',2);
+  const [path,query='']=address.split('?',2);
+  const params=query.split('&').filter(param=>param&&!param.startsWith('lang='));
+  const url=path?path+'?'+[...params,'lang='+locale].join('&')+(fragment?'#'+fragment:''):null;
+  const rows=[reportRow(index)];
+  if(url)rows.unshift([{text:['Открыть справочник','Open the guide'][index],web_app:{url}}]);
+  const markup=keyboard(rows);
+  const settings=[
+    api.setMyCommands({scope:{type:'chat',chat_id:chatId},commands:botCommands(locale)}),
+  ];
+  if(url)settings.push(api.setChatMenuButton({chat_id:chatId,menu_button:{type:'web_app',text:'Open',web_app:{url}}}));
+  const applied=Promise.allSettled(settings);
+  try{
+    if(url){
+      const photo=path.replace(/\/$/,'')+'/bot/welcome.png';
+      try{
+        await api.sendPhoto({chat_id:chatId,photo,caption:welcome[index],reply_markup:markup});
+        return;
+      }catch{ /* Keep the welcome actions if the image cannot be fetched. */ }
+    }
+    await api.sendMessage({chat_id:chatId,text:welcome[index],reply_markup:markup});
+  }finally{
+    const results=await applied;
+    if(results.some(result=>result.status==='rejected'))console.warn('Could not update localized Telegram chat controls.');
+  }
 }
 
 async function showCategories(api,chatId,index){
@@ -103,35 +148,27 @@ export async function onMessage(message,services){
     return;
   }
   if(message.chat?.type!=='private')return;
-  const {api,inbox,claimDelivery,saveDelivery,releaseDelivery,botUsername,appUrl}=services;
-  const index=lang(message.from);
+  const {api,inbox,claimDelivery,saveDelivery,releaseDelivery,botUsername,getLanguage}=services;
   const chatId=message.chat.id;
-  const command=/^\/(start|report)(?:@(\w+))?(?:\s|$)/i.exec(message.text??'');
+  const command=/^\/(start|report|language)(?:@(\w+))?(?:\s|$)/i.exec(message.text??'');
   if(command&&(!command[2]||command[2].toLowerCase()===botUsername.toLowerCase())){
-    if(command[1].toLowerCase()==='report'){
+    const action=command[1].toLowerCase();
+    if(action==='language')return showLanguages(api,chatId);
+    const locale=await getLanguage(chatId);
+    if(action==='report'){
+      const index=languageIndex(locale??accountLanguage(message.from));
       if(await inbox())await showCategories(api,chatId,index);
       else await api.sendMessage({chat_id:chatId,text:['Приём репортов ещё не подключён.','The report inbox is not connected yet.'][index]});
       return;
     }
-    const url=await appUrl();
-    const rows=[reportRow(index)];
-    if(url)rows.unshift([{text:['Открыть справочник','Open the guide'][index],web_app:{url}}]);
-    const markup=keyboard(rows);
-    if(url){
-      try{
-        const base=url.endsWith('/')?url:url+'/';
-        await api.sendPhoto({chat_id:chatId,photo:base+'bot/welcome.png',caption:welcome[index],reply_markup:markup});
-        return;
-      }catch{ /* The buttons remain available when Telegram cannot fetch the welcome image. */ }
-    }
-    await api.sendMessage({chat_id:chatId,text:welcome[index],reply_markup:markup});
-    return;
+    return locale?showWelcome(chatId,locale,services):showLanguages(api,chatId);
   }
 
   const prompt=message.reply_to_message;
   if(!prompt?.from?.is_bot||prompt.from.username?.toLowerCase()!==botUsername.toLowerCase())return;
   const category=Object.keys(choices).find(id=>choices[id].prompt.includes(prompt.text));
   if(!category)return;
+  const index=languageIndex(await getLanguage(chatId)??accountLanguage(message.from));
   const destination=await inbox();
   if(!destination){
     await api.sendMessage({chat_id:chatId,text:['Приём репортов ещё не подключён.','The report inbox is not connected yet.'][index]});

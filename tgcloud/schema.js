@@ -18,3 +18,8 @@ export const reportDeliveries=table('report_deliveries',{
   key:text('report_key').primaryKey(),
   expiresAt:integer('expires_at').notNull(),
 });
+
+export const botLanguages=table('bot_languages',{
+  chatId:integer('chat_id').primaryKey(),
+  language:text('language').notNull(),
+});
