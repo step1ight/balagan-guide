@@ -2863,6 +2863,7 @@ function builderPage(id){
       if(kind==='buffs')return !entry.heroes||heroBuffs.has(entry.id);
       if(kind==='affixes'){
         if(entry.disabled)return false;
+        if(entry.condition==='Ability')return skillData.rosters[hero.id].includes(entry.supportAbility);
         if(entry.kind==='skill')return entry.hero===hero.id;
         if(entry.kind==='souvenir')return heroBuffs.has(entry.target)||draft.buffs.some(slot=>slot.id===entry.target);
       }
@@ -5598,6 +5599,7 @@ function builderPage(id){
       if(kind==='buffs')return !entry.heroes||heroBuffs.has(entry.id);
       if(kind==='affixes'){
         if(entry.disabled)return false;
+        if(entry.condition==='Ability')return skillData.rosters[hero.id].includes(entry.supportAbility);
         if(entry.kind==='skill')return entry.hero===hero.id;
         if(entry.kind==='souvenir')return heroBuffs.has(entry.target)||draft.buffs.some(slot=>slot.id===entry.target);
       }
