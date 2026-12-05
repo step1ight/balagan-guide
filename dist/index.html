@@ -424,9 +424,6 @@ dialog::backdrop{background:#08070cc9;backdrop-filter:blur(5px)}
 .build-affix-tooltip{position:fixed;inset:auto;margin:0;width:min(315px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain;padding:12px;border:1px solid #81617e;border-radius:8px;background:#231c2b;color:var(--text);box-shadow:0 8px 26px #0e0a13c7;font-size:13px;overflow-wrap:anywhere}
 .info-popover-tools{position:sticky;top:0;z-index:3;display:flex;justify-content:flex-end;margin:-12px -12px 4px;padding:4px 8px;background:#231c2b}
 .info-popover-tools .info-close{display:grid;place-items:center;min-width:36px;min-height:36px}
-.inline-description-close{min-height:34px;margin:6px 0 8px;font-size:11px}
-.inline-description-close .icon{width:13px;height:13px}
-.affix-card .inline-description-close{margin-inline:13px}
 .build-affix-tooltip-title{color:var(--pale);font-size:15px}
 .build-affix-tooltip[data-kind=affix]{width:min(660px,calc(100vw - 16px))}
 .build-affix-tooltip .affix-rarity-wrap{margin-top:8px;padding:0;border:1px solid var(--line);border-radius:5px}
@@ -1879,16 +1876,6 @@ function infoPopoverMarkup(content){
   return '<div class="info-popover-tools"><button class="close info-close" type="button" data-close-info title="Close description" aria-label="Close description">'+
     icon('close')+'</button></div>'+content;
 }
-function inlineDescriptionClose(){
-  return '<button class="btn inline-description-close" type="button" data-close-description>'+icon('close')+'Close description</button>';
-}
-main.addEventListener('click',event=>{
-  const button=event.target.closest('[data-close-description]');
-  const details=button?.closest('details');
-  if(!details)return;
-  details.open=false;
-  details.querySelector('summary')?.focus({preventScroll:true});
-});
 function setupSiteMenu(){
   const menu=document.querySelector('#site-menu');
   const button=document.querySelector('#open-site-menu');
@@ -2008,9 +1995,9 @@ function openRelicPreview(button){
   relicPopover.dataset.kind=relicPreview;
   relicPopover.style.maxHeight='';
   relicPopover.setAttribute('aria-label',relicPreview==='heroes'?'Heroes with this relic':'Stats for '+relic.en);
-  relicPopover.innerHTML=infoPopoverMarkup(relicPreview==='heroes'
+  relicPopover.innerHTML=relicPreview==='heroes'
     ?'<strong>Heroes with this relic</strong>'+relicHeroList(relic)
-    :itemTooltip(relic)+(relic.recipe.length?'<div class="relic-tooltip-recipe"><strong>Components</strong>'+recipeLines(relic)+'</div>':''));
+    :infoPopoverMarkup(itemTooltip(relic)+(relic.recipe.length?'<div class="relic-tooltip-recipe"><strong>Components</strong>'+recipeLines(relic)+'</div>':''));
   relicPopover.scrollTop=0;
   button.setAttribute('aria-expanded','true');
   relicPopover.showPopover({source:button});
@@ -2278,7 +2265,7 @@ function affixRow(x,open=false,allowFavorite=true){
   const info=[owner?.en,x.condition==='Ability'?'For an item linked to an ability':'',x.disabled?'Disabled':'',x.cap?'Max level '+x.cap:''].filter(Boolean).join(' · ');
   return '<div class="affix-card"><details class="data-row" id="'+esc(x.id)+'" '+(open?'open':'')+'><summary>'+affixPicture(x)+'<div class="affix-row-copy"><strong lang="en">'+esc(x.en)+'</strong><span class="row-sub">'+esc(names)+'</span>'+(info?'<span class="row-sub">'+esc(info)+'</span>':'')+
     (affixRitualOnly(x)?ritualBadge():'')+'</div><span class="tag">'+esc(x.need||affixKinds[x.kind])+'</span></summary>'+
-    affixRarityTable(x)+inlineDescriptionClose()+'</details>'+(allowFavorite?favoriteMark('affix',x.id,x.en):'')+'</div>';
+    affixRarityTable(x)+'</details>'+(allowFavorite?favoriteMark('affix',x.id,x.en):'')+'</div>';
 }
 function allAffixes(){
   return data.affixes;
@@ -2919,7 +2906,7 @@ function builderPage(id){
         return '<li class="builder-entry skill-card'+(changed?' skill-modified':'')+'" data-build-row="skills">'+buildInfoIcon('skill',entry,null,changed>0)+'<details data-skill-card="'+esc(entry.id)+'" data-changed="'+changed+'" '+(opened?'open':'')+'>'+
           '<summary><span class="builder-entry-name">'+buildTitle(entry)+
           '<span class="skill-card-caption">'+esc(badge)+(changed?' · changes: '+changed:'')+'</span></span></summary>'+controls+
-          (parsed?.html??'')+inlineDescriptionClose()+'</details></li>';
+          (parsed?.html??'')+'</details></li>';
       }).join('')+'</ul>';
     }
 
@@ -4621,16 +4608,6 @@ function infoPopoverMarkup(content){
   return '<div class="info-popover-tools"><button class="close info-close" type="button" data-close-info title="Закрыть описание" aria-label="Закрыть описание">'+
     icon('close')+'</button></div>'+content;
 }
-function inlineDescriptionClose(){
-  return '<button class="btn inline-description-close" type="button" data-close-description>'+icon('close')+'Закрыть описание</button>';
-}
-main.addEventListener('click',event=>{
-  const button=event.target.closest('[data-close-description]');
-  const details=button?.closest('details');
-  if(!details)return;
-  details.open=false;
-  details.querySelector('summary')?.focus({preventScroll:true});
-});
 function setupSiteMenu(){
   const menu=document.querySelector('#site-menu');
   const button=document.querySelector('#open-site-menu');
@@ -4750,9 +4727,9 @@ function openRelicPreview(button){
   relicPopover.dataset.kind=relicPreview;
   relicPopover.style.maxHeight='';
   relicPopover.setAttribute('aria-label',relicPreview==='heroes'?'Герои с реликвией':'Характеристики '+relic.en);
-  relicPopover.innerHTML=infoPopoverMarkup(relicPreview==='heroes'
+  relicPopover.innerHTML=relicPreview==='heroes'
     ?'<strong>Герои с реликвией</strong>'+relicHeroList(relic)
-    :itemTooltip(relic)+(relic.recipe.length?'<div class="relic-tooltip-recipe"><strong>Компоненты</strong>'+recipeLines(relic)+'</div>':''));
+    :infoPopoverMarkup(itemTooltip(relic)+(relic.recipe.length?'<div class="relic-tooltip-recipe"><strong>Компоненты</strong>'+recipeLines(relic)+'</div>':''));
   relicPopover.scrollTop=0;
   button.setAttribute('aria-expanded','true');
   relicPopover.showPopover({source:button});
@@ -5020,7 +4997,7 @@ function affixRow(x,open=false,allowFavorite=true){
   const info=[owner?.en,x.condition==='Ability'?'Для предмета, связанного со способностью':'',x.disabled?'Отключена':'',x.cap?'Макс. ур. '+x.cap:''].filter(Boolean).join(' · ');
   return '<div class="affix-card"><details class="data-row" id="'+esc(x.id)+'" '+(open?'open':'')+'><summary>'+affixPicture(x)+'<div class="affix-row-copy"><strong lang="en">'+esc(x.en)+'</strong><span class="row-sub">'+esc(names)+'</span>'+(info?'<span class="row-sub">'+esc(info)+'</span>':'')+
     (affixRitualOnly(x)?ritualBadge():'')+'</div><span class="tag">'+esc(x.need||affixKinds[x.kind])+'</span></summary>'+
-    affixRarityTable(x)+inlineDescriptionClose()+'</details>'+(allowFavorite?favoriteMark('affix',x.id,x.en):'')+'</div>';
+    affixRarityTable(x)+'</details>'+(allowFavorite?favoriteMark('affix',x.id,x.en):'')+'</div>';
 }
 function allAffixes(){
   return data.affixes;
@@ -5661,7 +5638,7 @@ function builderPage(id){
         return '<li class="builder-entry skill-card'+(changed?' skill-modified':'')+'" data-build-row="skills">'+buildInfoIcon('skill',entry,null,changed>0)+'<details data-skill-card="'+esc(entry.id)+'" data-changed="'+changed+'" '+(opened?'open':'')+'>'+
           '<summary><span class="builder-entry-name">'+buildTitle(entry)+
           '<span class="skill-card-caption">'+esc(badge)+(changed?' · изменения: '+changed:'')+'</span></span></summary>'+controls+
-          (parsed?.html??'')+inlineDescriptionClose()+'</details></li>';
+          (parsed?.html??'')+'</details></li>';
       }).join('')+'</ul>';
     }
 
