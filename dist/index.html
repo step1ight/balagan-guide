@@ -442,7 +442,8 @@ dialog::backdrop{background:#08070cc9;backdrop-filter:blur(5px)}
 .build-tooltip-table td{white-space:nowrap}
 .build-tooltip-table small{display:block;color:var(--gold)}
 .build-tooltip-table .tooltip-current{background:#33243a;color:var(--pale)}
-.build-tooltip-table .tooltip-result{color:var(--green);font-weight:650}
+.build-tooltip-table .tooltip-result{font-weight:650}
+.build-tooltip-table .tooltip-changed{color:var(--green)}
 .build-affix-tooltip p{margin:5px 0 0}
 .build-affix-tooltip-meta,.affix-base-value{color:var(--dim)}
 .build-affix-tooltip-values{display:grid;gap:3px;margin-top:7px;color:var(--green)}
@@ -466,8 +467,6 @@ dialog::backdrop{background:#08070cc9;backdrop-filter:blur(5px)}
 .skill-compare tr.skill-changed{background:#251d2c}
 .skill-compare .skill-up{color:var(--green)}
 .skill-compare .skill-down{color:var(--gold)}
-.skill-compare :is(.skill-build-heading,td:last-child){color:var(--green)}
-.skill-compare td.skill-down:last-child{color:var(--gold)}
 .skill-compare .skill-notes{font-size:11px;margin:7px 0 0}
 .skill-card{position:relative}
 .skill-card .build-skill-info{position:absolute;top:8px;left:8px}
@@ -3119,7 +3118,7 @@ function itemTooltip(entry,slot,hero,affixEffects){
     const after=field.value*(scale[field.group]??1);
     values[key]=after;
     return '<tr data-item-field="'+esc(key)+'"><th scope="row">'+esc(field.name)+'</th>'+
-      '<td>'+formatSkillValue(field.value,field.unit)+'</td>'+(slot?'<td class="'+(after!==field.value?'tooltip-result':'')+'">'+
+      '<td>'+formatSkillValue(field.value,field.unit)+'</td>'+(slot?'<td class="'+(after!==field.value?'tooltip-result tooltip-changed':'')+'">'+
       formatSkillValue(after,field.unit)+'</td>':'')+'</tr>';
   }).join('');
   const desc=info?.desc||entry.desc;
@@ -3333,6 +3332,7 @@ function skillComparison(abilityId,level,draft,buildEffects,affixEffects){
   const rows=[];
   const values={};
   const modifiers={};
+  const changedFields=new Set();
   const orbs={};
   for(const orb of new Set(Object.values(fields).map(field=>field.orb).filter(Boolean))){
     const id='invoker_'+orb;
@@ -3362,8 +3362,9 @@ function skillComparison(abilityId,level,draft,buildEffects,affixEffects){
       if(cooldownFields.has(key))after=Math.max(0,after);
     }
     values[key]=after;
-    const changed=bonus!==0||before!==after;
     if(after===undefined&&bonus)modifiers[key]=field.rule==='reduce'?-bonus:bonus;
+    const changed=Object.hasOwn(modifiers,key)||(before!==after&&formatSkillValue(before)!==formatSkillValue(after));
+    if(changed)changedFields.add(key);
     if(!changed&&(!field.core||before===undefined||before===0&&!field.heroStep))continue;
     rows.push({field,before,after,bonus,changed});
   }
@@ -3378,7 +3379,7 @@ function skillComparison(abilityId,level,draft,buildEffects,affixEffects){
   const equations=shown.map(({field,before,after,bonus,changed})=>{
     if(after===undefined&&bonus){
       const p=field.rule==='add'?bonus:field.rule==='reduce'?-bonus:bonus;
-      return '<tr class="skill-changed"><th scope="row">'+esc(field.name)+'</th><td>—</td><td>'+signed(p,field.rule==='add'?field.unit:'%')+' <small>modifier</small></td></tr>';
+      return '<tr class="skill-changed"><th scope="row">'+esc(field.name)+'</th><td>—</td><td class="'+(bonus>0?'skill-up':'skill-down')+'">'+signed(p,field.rule==='add'?field.unit:'%')+' <small>modifier</small></td></tr>';
     }
     const lowerIsBetter=['cooldown','manaCostReduction'].includes(field.global)||field.rule==='reduce';
     const good=changed&&(before===undefined||(lowerIsBetter?after<before:after>=before));
@@ -3392,7 +3393,7 @@ function skillComparison(abilityId,level,draft,buildEffects,affixEffects){
   const html='<div class="skill-compare">'+(shown.length?'<table aria-label="Ability stats"><thead><tr><th>Stat</th><th>Base</th><th class="skill-build-heading">With build</th></tr></thead><tbody>'+equations+'</tbody></table>':
     '<p class="skill-notes">This ability has no numeric stats in the table.</p>')+
     (notes.length?'<p class="skill-notes">'+notes.map(esc).join(' ')+'</p>':'')+'</div>';
-  return {html,changedCount,values,modifiers,effectiveRank,addedLevels,orbs,tome};
+  return {html,changedCount,values,modifiers,changedFields,effectiveRank,addedLevels,orbs,tome};
 }
 
 function skillTooltip(slot,draft,comparison){
@@ -3419,7 +3420,7 @@ function skillTooltip(slot,draft,comparison){
         }
         return '<td'+(level===rank?' class="tooltip-current"':'')+'>'+formatSkillValue(value,field.unit)+'</td>';
       }).join('')+
-      '<td class="tooltip-result">'+result+'</td></tr>';
+      '<td class="tooltip-result'+(comparison?.changedFields.has(key)?' tooltip-changed':'')+'">'+result+'</td></tr>';
   }).join('');
   const desc=text=>descriptionWithValues(text,comparison?.values??{});
   const tags=[...(skill.innate?['Innate']:[]),...skill.tags,...(skill.requirement?[skill.requirement]:[])];
@@ -5858,7 +5859,7 @@ function itemTooltip(entry,slot,hero,affixEffects){
     const after=field.value*(scale[field.group]??1);
     values[key]=after;
     return '<tr data-item-field="'+esc(key)+'"><th scope="row">'+esc(field.name)+'</th>'+
-      '<td>'+formatSkillValue(field.value,field.unit)+'</td>'+(slot?'<td class="'+(after!==field.value?'tooltip-result':'')+'">'+
+      '<td>'+formatSkillValue(field.value,field.unit)+'</td>'+(slot?'<td class="'+(after!==field.value?'tooltip-result tooltip-changed':'')+'">'+
       formatSkillValue(after,field.unit)+'</td>':'')+'</tr>';
   }).join('');
   const desc=info?.desc||entry.desc;
@@ -6072,6 +6073,7 @@ function skillComparison(abilityId,level,draft,buildEffects,affixEffects){
   const rows=[];
   const values={};
   const modifiers={};
+  const changedFields=new Set();
   const orbs={};
   for(const orb of new Set(Object.values(fields).map(field=>field.orb).filter(Boolean))){
     const id='invoker_'+orb;
@@ -6101,8 +6103,9 @@ function skillComparison(abilityId,level,draft,buildEffects,affixEffects){
       if(cooldownFields.has(key))after=Math.max(0,after);
     }
     values[key]=after;
-    const changed=bonus!==0||before!==after;
     if(after===undefined&&bonus)modifiers[key]=field.rule==='reduce'?-bonus:bonus;
+    const changed=Object.hasOwn(modifiers,key)||(before!==after&&formatSkillValue(before)!==formatSkillValue(after));
+    if(changed)changedFields.add(key);
     if(!changed&&(!field.core||before===undefined||before===0&&!field.heroStep))continue;
     rows.push({field,before,after,bonus,changed});
   }
@@ -6117,7 +6120,7 @@ function skillComparison(abilityId,level,draft,buildEffects,affixEffects){
   const equations=shown.map(({field,before,after,bonus,changed})=>{
     if(after===undefined&&bonus){
       const p=field.rule==='add'?bonus:field.rule==='reduce'?-bonus:bonus;
-      return '<tr class="skill-changed"><th scope="row">'+esc(field.name)+'</th><td>—</td><td>'+signed(p,field.rule==='add'?field.unit:'%')+' <small>модификатор</small></td></tr>';
+      return '<tr class="skill-changed"><th scope="row">'+esc(field.name)+'</th><td>—</td><td class="'+(bonus>0?'skill-up':'skill-down')+'">'+signed(p,field.rule==='add'?field.unit:'%')+' <small>модификатор</small></td></tr>';
     }
     const lowerIsBetter=['cooldown','manaCostReduction'].includes(field.global)||field.rule==='reduce';
     const good=changed&&(before===undefined||(lowerIsBetter?after<before:after>=before));
@@ -6131,7 +6134,7 @@ function skillComparison(abilityId,level,draft,buildEffects,affixEffects){
   const html='<div class="skill-compare">'+(shown.length?'<table aria-label="Характеристики способности"><thead><tr><th>Характеристика</th><th>База</th><th class="skill-build-heading">Со сборкой</th></tr></thead><tbody>'+equations+'</tbody></table>':
     '<p class="skill-notes">Для этой способности нет числовых параметров в таблице.</p>')+
     (notes.length?'<p class="skill-notes">'+notes.map(esc).join(' ')+'</p>':'')+'</div>';
-  return {html,changedCount,values,modifiers,effectiveRank,addedLevels,orbs,tome};
+  return {html,changedCount,values,modifiers,changedFields,effectiveRank,addedLevels,orbs,tome};
 }
 
 function skillTooltip(slot,draft,comparison){
@@ -6158,7 +6161,7 @@ function skillTooltip(slot,draft,comparison){
         }
         return '<td'+(level===rank?' class="tooltip-current"':'')+'>'+formatSkillValue(value,field.unit)+'</td>';
       }).join('')+
-      '<td class="tooltip-result">'+result+'</td></tr>';
+      '<td class="tooltip-result'+(comparison?.changedFields.has(key)?' tooltip-changed':'')+'">'+result+'</td></tr>';
   }).join('');
   const desc=text=>descriptionWithValues(text,comparison?.values??{});
   const tags=[...(skill.innate?['Врождённая']:[]),...skill.tags,...(skill.requirement?[skill.requirement]:[])];
