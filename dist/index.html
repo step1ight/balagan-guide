@@ -2253,16 +2253,17 @@ function tierPage(id){
     const h=data.heroes[id];
     const q='hero='+encodeURIComponent(h.id);
     const originQuery=heroOriginQuery(h.id);
+    const affixQuery=q+'&'+originQuery;
     const body='<a class="back-link" href="#heroes">'+icon('back')+'Back to tier list</a><div class="detail"><div>'+
     '<section class="panel"><div class="panel-head">'+badge(h.tier)+'<div><h2 lang="en">'+esc(h.en)+'</h2></div></div>'+
       '<div class="badges"><span class="tag">'+esc(h.role)+'</span>'+(h.unlock===2?ritualBadge():'<span class="tag">'+esc(states[h.unlock])+'</span>')+
       (h.stats?'<span class="win">'+fmt(h.stats.wr)+'% wins'+(h.stats.runs?' · '+fmt(h.stats.runs)+' runs':'')+'</span>'+(Number.isFinite(h.stats.pick)?'<span class="tag">Pick rate · '+fmt(h.stats.pick)+'%</span>':''):
         '<span class="minor">There is no data for this hero yet.</span>')+'</div>'+
       '<div class="relic-actions"><a class="btn" href="'+link('builder',h.id)+'">'+icon('sword')+'Create a build</a></div></section>'+
-    heroItemSection(h,originQuery)+heroSkillSection(h,q)+'</div>'+
+    heroItemSection(h,originQuery)+heroSkillSection(h,affixQuery)+'</div>'+
 
     '<aside>'+heImage(h,'class="detail-art"')+heroSouvenirSection(h,q,originQuery)+
-    '<section class="panel"><h2>Hero pools</h2><div class="relic-actions"><a class="section-more" href="'+link('affixes','',q)+'">Augments '+icon('arrow')+'</a><a class="section-more" href="#upgrades">Upgrade tree '+icon('arrow')+'</a></div></section>'+
+    '<section class="panel"><h2>Hero pools</h2><div class="relic-actions"><a class="section-more" href="'+esc(link('affixes','',affixQuery))+'">Augments '+icon('arrow')+'</a><a class="section-more" href="#upgrades">Upgrade tree '+icon('arrow')+'</a></div></section>'+
 
     heroShopPool(h,originQuery)+'</aside></div>';
     return {html:layout('heroes',body)};
@@ -2322,25 +2323,29 @@ function affixMatch(x,query,hero){
     matches(query,[x.name,x.en,...related.flatMap(a=>[a.name,a.en]),...x.lines.map(y=>y[0]),data.heroes[x.hero]?.name,data.heroes[x.hero]?.en]);
 }
 function affixPage(id,p){
+  const origin=heroOrigin(p);
+  const heroBack=origin?backLink(hrefHero(origin),'Back to hero'):'';
+  const originQuery=heroOriginQuery(origin);
   const all=allAffixes();
   const match=all.find(x=>x.id===id);
   if(match){
-    return {html:layout('affixes','<a class="back-link" href="'+link('affixes','',match.hero?'hero='+match.hero:'kind='+match.kind)+'">'+icon('back')+'Back to augments</a><div class="data-list">'+affixRow(match,true)+'</div>')};
+    const back=heroBack||backLink(link('affixes','',match.hero?'hero='+match.hero:'kind='+match.kind),'Back to augments');
+    return {html:layout('affixes',back+'<div class="data-list">'+affixRow(match,true)+'</div>')};
   }
   const types={all:'All augments',...affixKinds,abilities:'Ability list'};
   const type=Object.hasOwn(types,p.get('kind'))?p.get('kind'):'all';
-  const body='<div class="filters">'+field('Ability, augment or effect',p.get('q')??'')+roleSelect(p.get('hero'))+favoriteFilter()+'</div>'+
+  const body=heroBack+'<div class="filters">'+field('Ability, augment or effect',p.get('q')??'')+roleSelect(p.get('hero'))+favoriteFilter()+'</div>'+
     chips(types,type)+'<p class="status-line">Rarities 1–4 come from the game files. Rarities 5–7 use the formulas from Dota. Divine and Immortal rarities are currently unavailable. A dash means there is no bonus at that rarity.</p><div id="results" class="results"></div>';
   return {html:layout('affixes',body),setup:()=>controls({type,renderList:({query,hero,kind,cap,favoritesOnly})=>{
     const abilities=()=>Object.values(data.abilities).filter(a=>(!hero||a.hero===hero)&&
       (!favoritesOnly||savedFavorites.has('ability:'+a.id))&&matches(query,[a.name,a.en,data.heroes[a.hero]?.en,data.heroes[a.hero]?.name]));
     if(kind==='abilities'){
       const rows=abilities();
-      return listHTML(rows.length,rows,cap,shown=>'<div class="deck">'+shown.map(abilityCard).join('')+'</div>');
+      return listHTML(rows.length,rows,cap,shown=>'<div class="deck">'+shown.map(a=>abilityCard(a,originQuery)).join('')+'</div>');
     }
     const rows=all.filter(x=>(kind==='all'||x.kind===kind)&&(!favoritesOnly||savedFavorites.has('affix:'+x.id))&&affixMatch(x,query,hero));
     if(favoritesOnly&&kind==='all')rows.push(...abilities());
-    return listHTML(rows.length,rows,cap,shown=>'<div class="data-list">'+shown.map(x=>x.lines?affixRow(x):abilityCard(x)).join('')+'</div>');
+    return listHTML(rows.length,rows,cap,shown=>'<div class="data-list">'+shown.map(x=>x.lines?affixRow(x):abilityCard(x,originQuery)).join('')+'</div>');
   }})};
 }
 function buffPage(id,p){
@@ -3613,10 +3618,11 @@ function favoriteMark(kind,id,name){
   const key=kind+':'+id;
   return '<button class="favorite-star" type="button" data-favorite="'+esc(key)+'" aria-label="Favorites: '+esc(name)+'" aria-pressed="'+savedFavorites.has(key)+'">'+icon('star')+'</button>';
 }
-function abilityCard(a){
+function abilityCard(a,originQuery){
   const h=data.heroes[a.hero];
+  const query='q='+encodeURIComponent(a.en)+'&hero='+encodeURIComponent(a.hero)+'&kind=skill'+(originQuery?'&'+originQuery:'');
   return '<article class="panel ability-entry"><div class="panel-head">'+picture('a:'+a.id,'square','sword')+
-    '<div><h3 lang="en"><a href="'+link('affixes','','q='+encodeURIComponent(a.en)+'&hero='+esc(a.hero)+'&kind=skill')+'">'+esc(a.en)+'</a></h3>'+
+    '<div><h3 lang="en"><a href="'+esc(link('affixes','',query))+'">'+esc(a.en)+'</a></h3>'+
     (h?'<span class="minor" lang="en">'+esc(h.en)+'</span>':'')+(h?.unlock===2?ritualBadge():'')+'</div></div>'+
     favoriteMark('ability',a.id,a.en)+'</article>';
 }
@@ -3845,7 +3851,7 @@ function heroSkillSection(hero,q){
   const order=build?.order?.map(resolve)??[];
   return '<section class="panel"><h2>Ability priority</h2><p class="team-sources">'+
     (fromMeta?linkStatsDota():'Suggested setup for your run.')+'</p><ol class="build-list">'+
-    unique.map(({key,name},i)=>'<li><span>'+(i+1)+'</span><a class="component" lang="en" href="'+link('affixes','','q='+encodeURIComponent(name)+'&'+q)+'">'+
+    unique.map(({key,name},i)=>'<li><span>'+(i+1)+'</span><a class="component" lang="en" href="'+esc(link('affixes','','q='+encodeURIComponent(name)+'&'+q))+'">'+
       picture('a:'+key,'square','spark')+esc(name)+'</a></li>').join('')+'</ol>'+
     (order.length?'<details class="meta-build-more" open><summary>Skill order by level</summary><ol class="meta-skill-order">'+
       order.map(({key,name},i)=>'<li lang="en" title="'+esc(name)+'">'+picture('a:'+key,'square','spark')+
@@ -5023,16 +5029,17 @@ function tierPage(id){
     const h=data.heroes[id];
     const q='hero='+encodeURIComponent(h.id);
     const originQuery=heroOriginQuery(h.id);
+    const affixQuery=q+'&'+originQuery;
     const body='<a class="back-link" href="#heroes">'+icon('back')+'К тир-листу</a><div class="detail"><div>'+
     '<section class="panel"><div class="panel-head">'+badge(h.tier)+'<div><h2 lang="en">'+esc(h.en)+'</h2></div></div>'+
       '<div class="badges"><span class="tag">'+esc(h.role)+'</span>'+(h.unlock===2?ritualBadge():'<span class="tag">'+esc(states[h.unlock])+'</span>')+
       (h.stats?'<span class="win">'+fmt(h.stats.wr)+'% побед'+(h.stats.runs?' · '+fmt(h.stats.runs)+' забегов':'')+'</span>'+(Number.isFinite(h.stats.pick)?'<span class="tag">Доля выборов · '+fmt(h.stats.pick)+'%</span>':''):
         '<span class="minor">В выборке пока нет статистики.</span>')+'</div>'+
       '<div class="relic-actions"><a class="btn" href="'+link('builder',h.id)+'">'+icon('sword')+'Собрать свою сборку</a></div></section>'+
-    heroItemSection(h,originQuery)+heroSkillSection(h,q)+'</div>'+
+    heroItemSection(h,originQuery)+heroSkillSection(h,affixQuery)+'</div>'+
 
     '<aside>'+heImage(h,'class="detail-art"')+heroSouvenirSection(h,q,originQuery)+
-    '<section class="panel"><h2>Пулы героя</h2><div class="relic-actions"><a class="section-more" href="'+link('affixes','',q)+'">Примочки '+icon('arrow')+'</a><a class="section-more" href="#upgrades">Дерево улучшений '+icon('arrow')+'</a></div></section>'+
+    '<section class="panel"><h2>Пулы героя</h2><div class="relic-actions"><a class="section-more" href="'+esc(link('affixes','',affixQuery))+'">Примочки '+icon('arrow')+'</a><a class="section-more" href="#upgrades">Дерево улучшений '+icon('arrow')+'</a></div></section>'+
 
     heroShopPool(h,originQuery)+'</aside></div>';
     return {html:layout('heroes',body)};
@@ -5092,25 +5099,29 @@ function affixMatch(x,query,hero){
     matches(query,[x.name,x.en,...related.flatMap(a=>[a.name,a.en]),...x.lines.map(y=>y[0]),data.heroes[x.hero]?.name,data.heroes[x.hero]?.en]);
 }
 function affixPage(id,p){
+  const origin=heroOrigin(p);
+  const heroBack=origin?backLink(hrefHero(origin),'К герою'):'';
+  const originQuery=heroOriginQuery(origin);
   const all=allAffixes();
   const match=all.find(x=>x.id===id);
   if(match){
-    return {html:layout('affixes','<a class="back-link" href="'+link('affixes','',match.hero?'hero='+match.hero:'kind='+match.kind)+'">'+icon('back')+'К примочкам</a><div class="data-list">'+affixRow(match,true)+'</div>')};
+    const back=heroBack||backLink(link('affixes','',match.hero?'hero='+match.hero:'kind='+match.kind),'К примочкам');
+    return {html:layout('affixes',back+'<div class="data-list">'+affixRow(match,true)+'</div>')};
   }
   const types={all:'Все примочки',...affixKinds,abilities:'Список способностей'};
   const type=Object.hasOwn(types,p.get('kind'))?p.get('kind'):'all';
-  const body='<div class="filters">'+field('Способность, примочка или эффект',p.get('q')??'')+roleSelect(p.get('hero'))+favoriteFilter()+'</div>'+
+  const body=heroBack+'<div class="filters">'+field('Способность, примочка или эффект',p.get('q')??'')+roleSelect(p.get('hero'))+favoriteFilter()+'</div>'+
     chips(types,type)+'<p class="status-line">Уровни 1–4 взяты из файлов игры. Для уровней 5–7 применён расчёт Dota. Божественная и Бессмертная редкости пока недоступны. «—» означает, что на этой редкости бонус отсутствует.</p><div id="results" class="results"></div>';
   return {html:layout('affixes',body),setup:()=>controls({type,renderList:({query,hero,kind,cap,favoritesOnly})=>{
     const abilities=()=>Object.values(data.abilities).filter(a=>(!hero||a.hero===hero)&&
       (!favoritesOnly||savedFavorites.has('ability:'+a.id))&&matches(query,[a.name,a.en,data.heroes[a.hero]?.en,data.heroes[a.hero]?.name]));
     if(kind==='abilities'){
       const rows=abilities();
-      return listHTML(rows.length,rows,cap,shown=>'<div class="deck">'+shown.map(abilityCard).join('')+'</div>');
+      return listHTML(rows.length,rows,cap,shown=>'<div class="deck">'+shown.map(a=>abilityCard(a,originQuery)).join('')+'</div>');
     }
     const rows=all.filter(x=>(kind==='all'||x.kind===kind)&&(!favoritesOnly||savedFavorites.has('affix:'+x.id))&&affixMatch(x,query,hero));
     if(favoritesOnly&&kind==='all')rows.push(...abilities());
-    return listHTML(rows.length,rows,cap,shown=>'<div class="data-list">'+shown.map(x=>x.lines?affixRow(x):abilityCard(x)).join('')+'</div>');
+    return listHTML(rows.length,rows,cap,shown=>'<div class="data-list">'+shown.map(x=>x.lines?affixRow(x):abilityCard(x,originQuery)).join('')+'</div>');
   }})};
 }
 function buffPage(id,p){
@@ -6383,10 +6394,11 @@ function favoriteMark(kind,id,name){
   const key=kind+':'+id;
   return '<button class="favorite-star" type="button" data-favorite="'+esc(key)+'" aria-label="Избранное: '+esc(name)+'" aria-pressed="'+savedFavorites.has(key)+'">'+icon('star')+'</button>';
 }
-function abilityCard(a){
+function abilityCard(a,originQuery){
   const h=data.heroes[a.hero];
+  const query='q='+encodeURIComponent(a.en)+'&hero='+encodeURIComponent(a.hero)+'&kind=skill'+(originQuery?'&'+originQuery:'');
   return '<article class="panel ability-entry"><div class="panel-head">'+picture('a:'+a.id,'square','sword')+
-    '<div><h3 lang="en"><a href="'+link('affixes','','q='+encodeURIComponent(a.en)+'&hero='+esc(a.hero)+'&kind=skill')+'">'+esc(a.en)+'</a></h3>'+
+    '<div><h3 lang="en"><a href="'+esc(link('affixes','',query))+'">'+esc(a.en)+'</a></h3>'+
     (h?'<span class="minor" lang="en">'+esc(h.en)+'</span>':'')+(h?.unlock===2?ritualBadge():'')+'</div></div>'+
     favoriteMark('ability',a.id,a.en)+'</article>';
 }
@@ -6615,7 +6627,7 @@ function heroSkillSection(hero,q){
   const order=build?.order?.map(resolve)??[];
   return '<section class="panel"><h2>Приоритет способностей</h2><p class="team-sources">'+
     (fromMeta?linkStatsDota():'Авторский ориентир для забега.')+'</p><ol class="build-list">'+
-    unique.map(({key,name},i)=>'<li><span>'+(i+1)+'</span><a class="component" lang="en" href="'+link('affixes','','q='+encodeURIComponent(name)+'&'+q)+'">'+
+    unique.map(({key,name},i)=>'<li><span>'+(i+1)+'</span><a class="component" lang="en" href="'+esc(link('affixes','','q='+encodeURIComponent(name)+'&'+q))+'">'+
       picture('a:'+key,'square','spark')+esc(name)+'</a></li>').join('')+'</ol>'+
     (order.length?'<details class="meta-build-more" open><summary>Порядок прокачки по уровням</summary><ol class="meta-skill-order">'+
       order.map(({key,name},i)=>'<li lang="en" title="'+esc(name)+'">'+picture('a:'+key,'square','spark')+
