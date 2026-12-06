@@ -1,5 +1,7 @@
 # Балаган безумия
 
+**RU** · [EN](./README.en.md)
+
 Бесплатный фанатский справочник по **The Midway of Madness**, кооперативному режиму «Тёмного карнавала» в Dota 2. Доступен на русском и английском в браузере и как Telegram Mini App.
 
 [Открыть сайт](https://step1ight.github.io/balagan-guide/) · [Открыть @BalaganGuideBot](https://t.me/BalaganGuideBot?start=guide)
