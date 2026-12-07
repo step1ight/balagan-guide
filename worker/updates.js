@@ -3,20 +3,25 @@ import { telegramApi } from './telegram-api.js';
 
 const groupTitle='Балаган · Апдейты';
 const groupTypes=new Set(['group','supergroup']);
+const botUsername='balaganguidebot';
+const broadcastPrompt='Ответь на это сообщение текстом рассылки. Бот сразу отправит его подписчикам.';
 const batchSize=12;
 const watchdogMs=30_000;
 const sendIntervalMs=1_100;
 
 export function botCommand(text){
   const parsed=/^\/(\w+)(?:@(\w+))?(?:\s|$)/i.exec(text??'');
-  if(!parsed||(parsed[2]&&parsed[2].toLowerCase()!=='balaganguidebot'))return null;
+  if(!parsed||(parsed[2]&&parsed[2].toLowerCase()!==botUsername))return null;
   return {name:parsed[1].toLowerCase(),body:text.slice(parsed[0].length).trim()};
 }
 
-export function isUpdatesCommand(message,command){
+export function isUpdatesMessage(message,command){
+  const prompt=message?.reply_to_message;
+  const isDraft=typeof message?.text==='string'&&prompt?.from?.is_bot&&
+    prompt.from.username?.toLowerCase()===botUsername&&prompt.text===broadcastPrompt;
   return groupTypes.has(message?.chat?.type)&&Number.isSafeInteger(message.from?.id)&&!message.from.is_bot&&
     !message.sender_chat&&!message.forward_origin&&!message.via_bot&&
-    ['updates_setup','broadcast','broadcast_status'].includes(command?.name);
+    (['updates_setup','broadcast','broadcast_status'].includes(command?.name)||isDraft);
 }
 
 export class Updates extends DurableObject {
@@ -26,6 +31,7 @@ export class Updates extends DurableObject {
     this.api=telegramApi(env.BOT_TOKEN??env.token);
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS updates_group (id INTEGER PRIMARY KEY CHECK(id=1), chat_id INTEGER, owner_id INTEGER);
+      CREATE TABLE IF NOT EXISTS updates_prompt (id INTEGER PRIMARY KEY CHECK(id=1), message_id INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS updates_users (chat_id INTEGER PRIMARY KEY, active INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS updates_jobs (
         id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL,
@@ -46,8 +52,9 @@ export class Updates extends DurableObject {
 
   #one(query,...bindings){return this.sql.exec(query,...bindings).toArray()[0];}
   #active(){return this.#one("SELECT * FROM updates_jobs WHERE status='active' ORDER BY id LIMIT 1");}
-  #say(chatId,messageId,text){
-    return this.api.sendMessage({chat_id:chatId,text,reply_parameters:{message_id:messageId,allow_sending_without_reply:true}});
+  #say(chatId,messageId,text,replyMarkup){
+    return this.api.sendMessage({chat_id:chatId,text,reply_markup:replyMarkup,
+      reply_parameters:{message_id:messageId,allow_sending_without_reply:true}});
   }
 
   async #connect(message){
@@ -64,22 +71,22 @@ export class Updates extends DurableObject {
     this.sql.exec('INSERT OR IGNORE INTO updates_group VALUES (1,?,?)',chat.id,from.id);
   }
 
-  async onCommand(message,updateId){
+  async onMessage(message,updateId){
     const command=botCommand(message?.text);
-    if(!isUpdatesCommand(message,command)||!Number.isSafeInteger(updateId))return;
+    if(!isUpdatesMessage(message,command)||!Number.isSafeInteger(updateId))return;
     const {chat,from,message_id:messageId}=message;
     let group=this.#one('SELECT chat_id,owner_id FROM updates_group WHERE id=1');
-    if(command.name==='updates_setup'&&!group){
+    if(command?.name==='updates_setup'&&!group){
       await this.#connect(message);
       group=this.#one('SELECT chat_id,owner_id FROM updates_group WHERE id=1');
     }
     if(!group||group.chat_id!==chat.id||group.owner_id!==from.id)return;
-    if(command.name==='updates_setup'){
+    if(command?.name==='updates_setup'){
       await this.#say(chat.id,messageId,
-        'Группа подключена. Отправь /broadcast@BalaganGuideBot и текст в одном сообщении. /broadcast_status покажет число подписчиков и результат последней рассылки.');
+        'Группа подключена. Отправь /broadcast@BalaganGuideBot, затем пришли текст ответом на запрос бота. /broadcast_status покажет результат.');
       return;
     }
-    if(command.name==='broadcast_status'){
+    if(command?.name==='broadcast_status'){
       const {count}=this.#one('SELECT COUNT(*) AS count FROM updates_users WHERE active=1');
       const last=this.#one('SELECT * FROM updates_jobs ORDER BY id DESC LIMIT 1');
       const status=!last?'Рассылок пока не было.':last.status==='active'?'Рассылка выполняется.':this.#summary(last);
@@ -93,16 +100,27 @@ export class Updates extends DurableObject {
       }
       return;
     }
-    if(!command.body||command.body.length>4096){
-      await this.#say(chat.id,messageId,'Добавь после команды текст длиной от 1 до 4096 символов.');
+    const direct=command?.name==='broadcast';
+    if(direct&&!command.body){
+      const prompt=await this.#say(chat.id,messageId,broadcastPrompt,
+        {force_reply:true,selective:true,input_field_placeholder:'Текст рассылки'});
+      this.sql.exec('INSERT OR REPLACE INTO updates_prompt VALUES (1,?)',prompt.message_id);
+      return;
+    }
+    const promptId=message.reply_to_message?.message_id;
+    if(!direct&&(!Number.isSafeInteger(promptId)||this.#one('SELECT message_id FROM updates_prompt WHERE id=1')?.message_id!==promptId))return;
+    const body=direct?command.body:message.text.trim();
+    if(!body||body.length>4096){
+      await this.#say(chat.id,messageId,'Текст рассылки должен содержать от 1 до 4096 символов.');
       return;
     }
     const result=this.ctx.storage.transactionSync(()=>{
       if(this.#active())return null;
       const {count}=this.#one('SELECT COUNT(*) AS count FROM updates_users WHERE active=1');
       if(!count)return 0;
-      this.sql.exec("INSERT INTO updates_jobs (id,chat_id,message_id,body,status) VALUES (?,?,?,?,'active')",updateId,chat.id,messageId,command.body);
+      this.sql.exec("INSERT INTO updates_jobs (id,chat_id,message_id,body,status) VALUES (?,?,?,?,'active')",updateId,chat.id,messageId,body);
       this.sql.exec("INSERT INTO updates_targets SELECT ?,chat_id,'pending' FROM updates_users WHERE active=1",updateId);
+      this.sql.exec('DELETE FROM updates_prompt WHERE id=1');
       return count;
     });
     if(result===null){

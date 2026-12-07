@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { onCallback, onMessage } from '../tgcloud/lib/reports.js';
 import { telegramApi } from './telegram-api.js';
-import { botCommand, isUpdatesCommand } from './updates.js';
+import { botCommand, isUpdatesMessage } from './updates.js';
 export { Updates } from './updates.js';
 
 export default {
@@ -16,9 +16,9 @@ export default {
     const chat=update.message?.chat??update.callback_query?.message?.chat;
     if(!Number.isSafeInteger(chat?.id))return new Response(null,{status:204});
     const command=botCommand(update.message?.text);
-    if(isUpdatesCommand(update.message,command)){
+    if(isUpdatesMessage(update.message,command)){
       try{
-        await env.UPDATES.getByName('broadcasts').onCommand(update.message,update.update_id);
+        await env.UPDATES.getByName('broadcasts').onMessage(update.message,update.update_id);
         return new Response(null,{status:204});
       }catch(error){
         console.warn('Telegram updates command failed',error.message);
