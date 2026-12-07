@@ -4,7 +4,13 @@
   "compatibility_date": "2026-10-01",
   "workers_dev": true,
   "durable_objects": {
-    "bindings": [{"name": "REPORT_CHATS", "class_name": "ReportChat"}]
+    "bindings": [
+      {"name": "REPORT_CHATS", "class_name": "ReportChat"},
+      {"name": "UPDATES", "class_name": "Updates"}
+    ]
   },
-  "migrations": [{"tag": "v1", "new_sqlite_classes": ["ReportChat"]}]
+  "migrations": [
+    {"tag": "v1", "new_sqlite_classes": ["ReportChat"]},
+    {"tag": "v2", "new_sqlite_classes": ["Updates"]}
+  ]
 }
