@@ -24,7 +24,10 @@ const day=moscowDay(now);
 const sources={...previous.sources};
 const fetchers=Object.entries(statsFetchers((url,options)=>fetch(url,{...options,signal:AbortSignal.timeout(30_000)})));
 const results=await Promise.allSettled(fetchers.map(async ([name,load])=>{
-  if(sources[name]?.fetchedAt&&moscowDay(Date.parse(sources[name].fetchedAt))===day)return;
+  const cached=sources[name];
+  const hasLegacyBexKey=name==='counterpick'?Object.hasOwn(cached?.heroes??{},'bex_bogg'):
+    Object.hasOwn(cached?.builds??{},'')||Object.hasOwn(cached?.heroItems??{},'');
+  if(!hasLegacyBexKey&&cached?.fetchedAt&&moscowDay(Date.parse(cached.fetchedAt))===day)return;
   const snapshot=await load();
   sources[name]={...snapshot,fetchedAt:new Date(now).toISOString()};
 }));

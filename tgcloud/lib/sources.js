@@ -4,7 +4,7 @@ const userAgent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Ch
 
 function slug(value){
   const key=value.toLowerCase().replace(/[- ]/g,'_');
-  return ({timbersaw:'shredder',windranger:'windrunner'})[key]??key;
+  return ({timbersaw:'shredder',windranger:'windrunner',bex_bogg:'bex',bex_and_bogg:'bex'})[key]??key;
 }
 function isRate(value){return Number.isFinite(value)&&value>=0&&value<=100}
 function clean(markup){
@@ -97,8 +97,8 @@ export function parseStatsDota(page,now=new Date()){
   const heroItems={};
   for(const {heroes} of flightProps(page)){
     for(const row of heroes){
-      if(typeof row?.slug!=='string')continue;
-      const id=slug(row.slug);
+      const id=Number(row?.id)===150?'bex':typeof row?.slug==='string'?slug(row.slug):'';
+      if(!id)continue;
       if(Array.isArray(row.items)){
         const items=row.items.filter(item=>isRate(item?.wr)&&Number.isInteger(item.n)&&item.n>0)
           .flatMap(item=>{
