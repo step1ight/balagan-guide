@@ -1,6 +1,40 @@
-import { readFile, writeFile } from 'node:fs/promises';
-import { statsFetchers } from '../tgcloud/lib/sources.js';
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { parseStatsDota, statsDotaUrl, statsFetchers } from '../tgcloud/lib/sources.js';
 import { moscowDay } from '../tgcloud/lib/daily.js';
+
+// StatsDota publishes its build tables in the rendered event page.
+async function loadStatsDotaPage(){
+  const profile=await mkdtemp(join(tmpdir(),'balagan-stats-'));
+  try{
+    const {stdout}=await promisify(execFile)(process.env.CHROME_BIN || 'google-chrome',[
+      '--headless','--disable-gpu','--no-first-run','--disable-background-networking',
+      '--user-data-dir='+profile,'--dump-dom',statsDotaUrl,
+    ],{timeout:45000,maxBuffer:12_000_000,windowsHide:true});
+    return parseStatsDota(stdout);
+  }finally{
+    await rm(profile,{recursive:true,force:true,maxRetries:3});
+  }
+}
+
+function checkSnapshot(name,snapshot,reference){
+  if(!Number.isFinite(Date.parse(snapshot.sampleAt)))throw new Error('Missing sample date');
+  const roster=name==='counterpick'?'heroes':'builds';
+  if(!Object.keys(snapshot[roster]??{}).length)throw new Error('Empty '+roster);
+  if(name==='counterpick'&&!snapshot.records?.length)throw new Error('Missing teams');
+  if(!Object.keys(snapshot.heroItems??{}).length)throw new Error('Missing item rates');
+  for(const hero of Object.keys(reference?.[roster]??{})){
+    if(!snapshot[roster][hero])throw new Error('Missing '+roster+' for '+hero);
+    if(name==='statsdota'&&!snapshot.builds[hero].core?.length)throw new Error('Missing core items for '+hero);
+  }
+  for(const hero of Object.keys(reference?.heroItems??{})){
+    const items=snapshot.heroItems[hero];
+    if(!(items?.rows??items)?.length)throw new Error('Missing items for '+hero);
+  }
+}
 
 const file=new URL('../dist/index.html',import.meta.url);
 const html=await readFile(file,'utf8');
@@ -13,7 +47,7 @@ let previous={sources:{}};
 if(baseUrl){
   try{
     const url=new URL(baseUrl.replace(/\/$/,'')+'/stats.json');
-    const response=await fetch(url,{signal:AbortSignal.timeout(8000)});
+    const response=await fetch(url,{cache:'no-cache',signal:AbortSignal.timeout(12000)});
     if(response.ok)previous=await response.json();
   }catch{
     console.warn('Previous stats snapshot is unavailable.');
@@ -35,19 +69,25 @@ const manualText=await readFile(manualFile,'utf8').catch(error=>{
   throw error;
 });
 for(const [name,snapshot] of Object.entries(JSON.parse(manualText)))saveSnapshot(name,snapshot);
-const fetchers=Object.entries(statsFetchers((url,options)=>fetch(url,{...options,signal:AbortSignal.timeout(30_000)})));
+const {counterpick}=statsFetchers((url,options)=>fetch(url,{...options,signal:AbortSignal.timeout(30_000)}));
+const fetchers=Object.entries({counterpick,statsdota:loadStatsDotaPage});
 const results=await Promise.allSettled(fetchers.map(async ([name,load])=>{
   const cached=sources[name];
   const hasLegacyBexKey=name==='counterpick'?Object.hasOwn(cached?.heroes??{},'bex_bogg'):
     Object.hasOwn(cached?.builds??{},'')||Object.hasOwn(cached?.heroItems??{},'');
-  if(!hasLegacyBexKey&&cached?.fetchedAt&&moscowDay(Date.parse(cached.fetchedAt))===day)return;
+  if(process.env.GITHUB_EVENT_NAME!=='workflow_dispatch'&&!hasLegacyBexKey&&cached?.fetchedAt&&moscowDay(Date.parse(cached.fetchedAt))===day)return;
   const snapshot=await load();
+  checkSnapshot(name,snapshot,hasLegacyBexKey?null:cached);
+  if(timestamp(snapshot.sampleAt)<timestamp(cached?.sampleAt))throw new Error('Source returned an older sample');
   saveSnapshot(name,{...snapshot,fetchedAt:new Date(now).toISOString()});
 }));
 results.forEach((result,index)=>{
-  if(result.status==='rejected')console.warn('Stats not refreshed for '+fetchers[index][0]+': '+result.reason.message);
+  const name=fetchers[index][0];
+  if(result.status==='rejected')console.warn('::warning::Stats not refreshed for '+name+': '+result.reason.message.split('\n')[0]);
+  if(now-timestamp(sources[name]?.sampleAt)>86400000)console.warn('::warning::'+name+' data is older than 24 hours');
+  console.log(name,'sample:',sources[name]?.sampleAt,'fetched:',sources[name]?.fetchedAt);
 });
-if(!Object.keys(sources).length&&process.env.GITHUB_EVENT_NAME==='schedule'){
-  throw new Error('No stats are available. Keep the existing published version.');
+if(fetchers.some(([name],index)=>!sources[name]||(baseUrl&&!previous.sources?.[name]&&results[index].status==='rejected'))){
+  throw new Error('Cannot safely publish without current or previously published statistics.');
 }
 await writeFile(new URL('../dist/stats.json',import.meta.url),JSON.stringify({day,sources}));
