@@ -39,6 +39,30 @@ function readCounterLiteral(bundle,field){
   throw new Error('DotaCounterPick data block is incomplete');
 }
 
+function rankStats(source,heroes){
+  if(!Array.isArray(source.bands)||!source.bands.length)return null;
+  const valid=row=>Number.isSafeInteger(row?.runs)&&row.runs>0&&isRate(row.winRate);
+  const groups={};
+  let total=0;
+  for(const row of source.bands){
+    if(!Number.isInteger(row.band)||row.band<0||row.band>8||groups[row.band]||!valid(row))return null;
+    groups[row.band]={runs:row.runs,wr:row.winRate,heroes:{}};
+    total+=row.runs;
+  }
+  if(total!==source.runs||!isRate(source.winRate))return null;
+  for(const row of source.heroes){
+    if(!heroes[slug(row.id)])continue;
+    let count=0;
+    for(const [key,stat] of Object.entries(row.bands??{})){
+      if(!Object.hasOwn(groups,key)||!valid(stat)||stat.runs>groups[key].runs)return null;
+      groups[key].heroes[slug(row.id)]={runs:stat.runs,wr:stat.winRate};
+      count+=stat.runs;
+    }
+    if(count!==row.runs)return null;
+  }
+  return {runs:source.runs,wr:source.winRate,groups};
+}
+
 export function parseCounterpick(page,bundle){
   const source=readCounterLiteral(bundle,'runs');
   const tiers={};
@@ -69,7 +93,7 @@ export function parseCounterpick(page,bundle){
       });
     }
   }
-  return {heroes,heroItems,records,sampleAt:source.updated};
+  return {heroes,heroItems,records,ranks:rankStats(source,heroes),sampleAt:source.updated};
 }
 
 function* flightProps(page){

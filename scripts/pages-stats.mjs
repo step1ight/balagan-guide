@@ -25,6 +25,7 @@ function checkSnapshot(name,snapshot,reference){
   const roster=name==='counterpick'?'heroes':'builds';
   if(!Object.keys(snapshot[roster]??{}).length)throw new Error('Empty '+roster);
   if(name==='counterpick'&&!snapshot.records?.length)throw new Error('Missing teams');
+  if(name==='counterpick'&&reference?.ranks&&!snapshot.ranks)throw new Error('Missing or inconsistent medal breakdown');
   if(!Object.keys(snapshot.heroItems??{}).length)throw new Error('Missing item rates');
   for(const hero of Object.keys(reference?.[roster]??{})){
     if(!snapshot[roster][hero])throw new Error('Missing '+roster+' for '+hero);
