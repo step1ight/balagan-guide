@@ -25,10 +25,21 @@ function checkSnapshot(name,snapshot,reference){
   const roster=name==='counterpick'?'heroes':'builds';
   if(!Object.keys(snapshot[roster]??{}).length)throw new Error('Empty '+roster);
   if(name==='counterpick'&&!snapshot.records?.length)throw new Error('Missing teams');
-  if(name==='counterpick'&&reference?.ranks&&!snapshot.ranks)throw new Error('Missing or inconsistent medal breakdown');
+  if(name==='counterpick'){
+    if(!snapshot.ranks)throw new Error('Missing or inconsistent medal breakdown');
+    for(const [band,group] of Object.entries(reference?.ranks?.groups??{})){
+      const current=snapshot.ranks.groups[band];
+      if(!current)throw new Error('Missing rank '+band);
+      for(const hero of Object.keys(group.heroes)){
+        if(!current.heroes[hero])throw new Error('Missing rank '+band+' for '+hero);
+      }
+    }
+  }
   if(!Object.keys(snapshot.heroItems??{}).length)throw new Error('Missing item rates');
   for(const hero of Object.keys(reference?.[roster]??{})){
     if(!snapshot[roster][hero])throw new Error('Missing '+roster+' for '+hero);
+    if(name==='counterpick'&&reference.heroes[hero].tier&&!snapshot.heroes[hero].tier)throw new Error('Missing tier for '+hero);
+    if(name==='statsdota'&&reference.builds[hero].order?.length&&!snapshot.builds[hero].order?.length)throw new Error('Missing skill order for '+hero);
     if(name==='statsdota'&&!snapshot.builds[hero].core?.length)throw new Error('Missing core items for '+hero);
   }
   for(const hero of Object.keys(reference?.heroItems??{})){

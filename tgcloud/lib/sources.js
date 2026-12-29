@@ -15,7 +15,7 @@ function readCounterLiteral(bundle,field){
   const start=new RegExp('\\{updated:(?:\x60[^\x60]+\x60|"[^"]+"),'+field+':').exec(bundle)?.index;
   if(start===undefined)throw new Error('DotaCounterPick data block is missing');
   // Decode the public bundle's object literals as JSON without running its scripts.
-  const token=new RegExp('"(?:[^"\\\\]|\\\\.)*"|\x60(?:[^\x60\\\\]|\\\\.)*\x60|!0|!1|-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)|[A-Za-z_$][\\w$]*|[{}\\[\\]:,]|\\s+','sy');
+  const token=new RegExp('"(?:[^"\\\\]|\\\\.)*"|\x60(?:[^\x60\\\\]|\\\\.)*\x60|!0|!1|-?(?:0[xX][\\da-fA-F]+|(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?)|[A-Za-z_$][\\w$]*|[{}\\[\\]:,]|\\s+','sy');
   token.lastIndex=start;
   const json=[];
   let depth=0;
@@ -27,6 +27,8 @@ function readCounterLiteral(bundle,field){
     if(word.charCodeAt(0)===96){
       const body=word.slice(1,-1).replace(/\\\x60/g,'\x60').replace(/\\'/g,"'").replace(/(?<!\\)"/g,'\\"');
       json.push('"'+body.replace(/\r/g,'\\r').replace(/\n/g,'\\n')+'"');
+    }else if(/^-?0x/i.test(word)){
+      json.push(String(Number.parseInt(word,16)));
     }else if(word==='!0'||word==='!1'){
       json.push(word==='!0'?'true':'false');
     }else if(word[0]!=='"'&&bundle[token.lastIndex]===':'){
@@ -151,6 +153,14 @@ export function parseStatsDota(page,now=new Date()){
   return {builds,heroItems,sampleAt};
 }
 
+// The event can be split into its own module or included in the main bundle.
+// Resolve the current asset hashes from the public event page on every refresh.
+function counterpickAssets(page){
+  const route=[...page.matchAll(/<link\b(?=[^>]*\brel=["']modulepreload["'])[^>]*\bhref=["'](\/assets\/(?:Event|Midway)(?:[-.][\w.-]+)?\.js)["']/gi)];
+  const main=[...page.matchAll(/<script\b(?=[^>]*\btype=["']module["'])[^>]*\bsrc=["'](\/assets\/[\w.-]+\.js)["']/gi)];
+  return new Set([...route,...main].map(match=>match[1]));
+}
+
 export function statsFetchers(fetch){
   async function fetchText(url,referer){
     const headers={'User-Agent':userAgent,'Cache-Control':'no-cache'};
@@ -162,9 +172,17 @@ export function statsFetchers(fetch){
   return {
     async counterpick(){
       const page=await fetchText(counterpickUrl);
-      const path=/<script\b(?=[^>]*\btype="module")[^>]*\bsrc="(\/assets\/[\w.-]+\.js)"/i.exec(page)?.[1];
-      if(!path)throw new Error('DotaCounterPick data asset is missing');
-      return parseCounterpick(page,await fetchText('https://dotacounterpick.com'+path,counterpickUrl));
+      let problem;
+      for(const path of counterpickAssets(page)){
+        try{
+          const bundle=await fetchText(new URL(path,counterpickUrl).href,counterpickUrl);
+          if(!/\{updated:(?:\x60[^\x60]+\x60|"[^"]+"),runs:/.test(bundle))continue;
+          const result=parseCounterpick(page,bundle);
+          if(!result.ranks)throw new Error('Inconsistent DotaCounterPick rank totals');
+          return result;
+        }catch(error){problem=error}
+      }
+      throw problem??new Error('No DotaCounterPick event data in linked modules');
     },
     async statsdota(){return parseStatsDota(await fetchText(statsDotaUrl))},
   };
