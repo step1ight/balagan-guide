@@ -156,8 +156,8 @@ export function parseStatsDota(page,now=new Date()){
 // The event can be split into its own module or included in the main bundle.
 // Resolve the current asset hashes from the public event page on every refresh.
 function counterpickAssets(page){
-  const route=[...page.matchAll(/<link\b(?=[^>]*\brel=["']modulepreload["'])[^>]*\bhref=["'](\/assets\/(?:Event|Midway)(?:[-.][\w.-]+)?\.js)["']/gi)];
-  const main=[...page.matchAll(/<script\b(?=[^>]*\btype=["']module["'])[^>]*\bsrc=["'](\/assets\/[\w.-]+\.js)["']/gi)];
+  const route=[...page.matchAll(/<link\b(?=[^>]*\brel=["']modulepreload["'])[^>]*\bhref=["'](\/(?:assets|static)\/(?:Event|Midway)(?:[-.][\w.-]+)?\.js)["']/gi)];
+  const main=[...page.matchAll(/<script\b(?=[^>]*\btype=["']module["'])[^>]*\bsrc=["'](\/(?:assets|static)\/[\w.-]+\.js)["']/gi)];
   return new Set([...route,...main].map(match=>match[1]));
 }
 

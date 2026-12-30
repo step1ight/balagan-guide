@@ -44,6 +44,17 @@ test('supports the old main bundle and skips unrelated or unavailable modules',a
   }
 });
 
+test('finds both the event module and the main bundle under /static/',async()=>{
+  const page=main.replace('/assets/','/static/')+event.replace('/assets/','/static/');
+  const route='/static/Event-97_C.js';
+  const entry='/static/index-7a.js';
+  for(const path of [route,entry]){
+    const {load,requests}=fixture(page,{[path]:stats});
+    assert.equal((await load()).ranks.runs,20);
+    assert.deepEqual(requests.map(url=>new URL(url).pathname),path===route?[route]:[route,entry]);
+  }
+});
+
 test('rejects incomplete or inconsistent rank data',async()=>{
   for(const invalid of [stats.replace('0X14','18'),stats.replace('band:1','band:0'),stats.replace('runs:0x14','runs:21')]){
     const {load}=fixture(event,{'/assets/Event-97_C.js':invalid});
